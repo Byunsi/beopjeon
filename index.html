@@ -649,7 +649,7 @@ function sfxBoom() { tone(110, 25, 0.8, 0.9); noise(0.6, 'lowpass', 700, 0.8); s
 function sfxStamp() { tone(220, 60, 0.12, 0.6, 'square'); noise(0.05, 'lowpass', 600, 0.6); }
 function sfxBuy() { tone(660, 990, 0.09, 0.2, 'triangle'); }
 // Throat-clearing voices: a buzzy source shaped by vowel formants, scheduled on the audio clock.
-const WARN_VOL = 0.5; // warning cues (에헴, 흠, 콜록) sit below the hit sounds
+const WARN_VOL = 0.25; // warning cues (에헴, 흠, 콜록) sit below the hit sounds
 function voiced(t0, dur, f0a, f0b, formants, vol) {
   if (!ac || cfg.muted) return;
   vol *= WARN_VOL;
