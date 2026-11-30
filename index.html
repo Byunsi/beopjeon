@@ -141,6 +141,20 @@ canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
 .lbt td.gr { font-family: var(--f-display); color: var(--seal); }
 .lbt tr.me td { background: rgba(214, 170, 76, 0.28); }
 .lbt .r { text-align: right; }
+.complaint { position: relative; background-image: none; background-color: #fbf8f0; overflow: hidden; }
+.cmp-title { font: 900 1.7rem var(--f-serif); text-align: center; letter-spacing: 0.6em; padding-left: 0.6em; margin: 2px 0 4px; }
+.cmp { width: 100%; border-collapse: collapse; font-family: var(--f-serif); font-size: 0.84rem; }
+.cmp th, .cmp td { border: 1px solid rgba(42, 31, 24, 0.55); padding: 5px 7px; text-align: left; vertical-align: top; }
+.cmp th { width: 4.6em; font-weight: 700; background: rgba(42, 31, 24, 0.06); white-space: nowrap; }
+.cmp td { overflow-wrap: anywhere; }
+.cmp-h { font: 700 0.9rem var(--f-serif); margin-top: 4px; }
+.cmp-sign { font-family: var(--f-serif); font-size: 0.86rem; text-align: right; line-height: 1.7; }
+.cmp-to { font: 700 1rem var(--f-serif); text-align: center; letter-spacing: 0.15em; }
+.seal { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border: 2px solid var(--seal); border-radius: 50%; color: var(--seal); font-weight: 900; transform: rotate(-12deg); }
+.expel {
+  position: absolute; right: 14px; top: 40px; font-family: var(--f-display); font-size: 2.6rem; color: var(--seal);
+  border: 4px solid var(--seal); border-radius: 8px; padding: 0 10px; transform: rotate(14deg); opacity: 0.82; pointer-events: none;
+}
 .hof { border: 2px solid var(--seal); border-radius: 6px; padding: 8px 10px; display: grid; gap: 2px; margin-bottom: 10px; background: rgba(200, 57, 43, 0.06); }
 .hof-k, .today-k { font: 600 0.7rem var(--f-ui); letter-spacing: 0.1em; color: var(--seal); }
 .today-k { margin-bottom: 2px; }
@@ -493,7 +507,7 @@ function resetG() {
   Object.assign(G, {
     mode: 'title', submitted: false, elapsed: 0, pages: 0, power: 0, auto: 0, crit: 0, idx: 0, hp: maxHpOf(0),
     cleared: 0, caught: 0, quizOK: 0, quizNG: 0, best: 0, feverUntil: -1, slowUntil: -1,
-    nextQuiz: 28, deck: shuffle(QUIZ.slice()), reason: '',
+    nextQuiz: 28, deck: shuffle(QUIZ.slice()), reason: '', assault: null,
   });
   if (WEAPONS[0].el) syncWeaponLabels();
 }
@@ -503,7 +517,7 @@ function progress() {
   return Math.min(1, (G.cleared + cur) / BOOKS.length);
 }
 function gpa() {
-  if (G.caught >= L().maxCaught) return 0;
+  if (G.caught >= L().maxCaught || G.assault) return 0;
   const v = 4.5 * progress() - L().pen * G.caught + 0.1 * G.quizOK - 0.15 * G.quizNG;
   return Math.max(0, Math.min(4.5, v));
 }
@@ -949,11 +963,68 @@ function drawJump(dt) {
     ctx.lineWidth = 7; ctx.strokeStyle = '#1a0806'; ctx.strokeText(jump.line, W / 2, ty, W - 24);
     ctx.fillStyle = '#fff1e6'; ctx.fillText(jump.line, W / 2, ty, W - 24);
     ctx.font = `600 ${Math.max(13, fs * 0.45)}px "IBM Plex Sans KR", sans-serif`;
-    const tag = jump.n >= jump.max ? '퇴실 조치' : `적발 ${jump.n} / ${jump.max}`;
+    const tag = jump.tag || (jump.n >= jump.max ? '퇴실 조치' : `적발 ${jump.n} / ${jump.max}`);
     ctx.lineWidth = 4; ctx.strokeText(tag, W / 2, ty + fs * 0.85);
     ctx.fillStyle = '#ff8a6a'; ctx.fillText(tag, W / 2, ty + fs * 0.85);
   }
   ctx.restore();
+}
+// ---------- hitting the professor or a proctor: instant expulsion and a criminal complaint ----------
+function profAt(x, y) {
+  if (G.mode !== 'play' || jump) return null;
+  const tb = TB(), u = tb / 165, base = tb - 2, exam = isExam();
+  for (const p of profs) {
+    const px = W * p.x;
+    if (exam) { if (Math.abs(x - px) < 22 * u && y > base - 145 * u && y < base) return p; }
+    else if (Math.abs(x - px) < 40 * u && y > base - 146 * u && y < base - 46 * u) return p;
+  }
+  return null;
+}
+function assault(p) {
+  if (G.mode !== 'play') return;
+  const w = weapon(), tier = weaponTier();
+  G.assault = { weapon: TIER_NAMES[w.id][tier], armed: !(w.id === 'fist' && tier <= 2), at: Date.now() };
+  drag = null;
+  prof = p; catcher = p;
+  p.angry = 99; p.state = 'look'; p.t = 0; p.dur = 99;
+  say(isExam() ? '폭행이다! 경찰 불러요!' : '아니, 지금 날 때린 건가?!', 4);
+  const n = L().maxCaught;
+  jump = { t: 0, n, max: n, exam: isExam(), line: prof.say, tilt: (Math.random() - 0.5) * 0.12, dur: 2.2, tag: '즉시 퇴학 · 고소장 접수' };
+  sfxScare(1); sfxBoom();
+  shake = 30; redFlash = 1.5; flash = 1;
+  endGame('assault');
+}
+const josaRo = word => { const c = word.charCodeAt(word.length - 1) - 0xac00; if (c < 0 || c > 11171) return '로'; const j = c % 28; return j === 0 || j === 8 ? '로' : '으로'; };
+const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+function showComplaint() {
+  const lv = L(), exam = lv.exam, a = G.assault;
+  const d = new Date(a.at + KST);
+  const date = `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}.`;
+  const time = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  const plaintiff = exam ? `이○○ (${lv.name} 감독관)` : '김○○ (법학전문대학원 교수)';
+  const accused = cfg.nick ? esc(cfg.nick) : '성명 불상';
+  const crime = a.armed ? '특수폭행 (형법 제261조)' : '폭행 (형법 제260조 제1항)';
+  const place = exam ? (lv.id === 'bar' ? '변호사시험 시험장' : '법학전문대학원 시험장') : '법학전문대학원 강의실';
+  const during = exam ? `${lv.name} 시험 시간 중 고소인이 시험 감독을 하는` : '본강의 수업 중 고소인이 칠판에 판서하는';
+  const tool = (a.armed ? '위험한 물건인 ' : '') + a.weapon + josaRo(a.weapon);
+  showOverlay(`<div class="card complaint" role="dialog" aria-label="고소장">
+    <div class="eyebrow">퇴학 처분 · 고소장 접수</div>
+    <div class="cmp-title">고 소 장</div>
+    <table class="cmp">
+      <tr><th>고소인</th><td>${plaintiff}</td></tr>
+      <tr><th>피고소인</th><td>${accused} (법학전문대학원 재학생)</td></tr>
+      <tr><th>죄명</th><td>${crime}</td></tr>
+    </table>
+    <div class="cmp-h">고소 취지</div>
+    <p>고소인은 피고소인을 ${crime.split(' (')[0]}죄로 고소하오니, 철저히 수사하여 엄중히 처벌하여 주시기 바랍니다.</p>
+    <div class="cmp-h">고소 사실</div>
+    <p>피고소인은 ${date} ${time}경 ${place}에서, ${during} 틈을 타 기본6법 법전을 몰래 파손하던 중 ${tool} 고소인의 몸을 때려 폭행하였습니다.</p>
+    <div class="cmp-sign">${date}<br>위 고소인 ${plaintiff.split(' (')[0]} <span class="seal">인</span></div>
+    <div class="cmp-to">○○경찰서장 귀하</div>
+    <div class="expel" aria-hidden="true">퇴학</div>
+    <p class="small">학칙에 따라 즉시 퇴학 처분되었습니다. 최종 학점 F · 순위표 등록 불가</p>
+    <button class="btn" type="button" data-act="start" data-focus>재입학하기</button>
+  </div>`);
 }
 let redFlash = 0;
 function checkCaught() {
@@ -1067,6 +1138,8 @@ function dragTo(x, y) {
   const steps = Math.ceil(len / 6), seg = len / steps;
   for (let i = 1; i <= steps && drag; i++) {
     const px = drag.x + dx * i / steps, py = drag.y + dy * i / steps;
+    const hitP = profAt(px, py);
+    if (hitP) { assault(hitP); return; }
     const inside = canHit() && inBook(px, py);
     if (inside) {
       if (!drag.wasIn) { drag.entry = [px, py]; drag.inLen = 0; }
@@ -1240,6 +1313,7 @@ function showTitle() {
     <ol>
       <li>${w}이 돌아볼 때 공격하면 적발됩니다. ${lv.maxCaught}번 걸리면 퇴실, 1번에 학점 −${lv.pen}.</li>
       <li>${tell}</li>
+      <li>${w}을 무기로 때리면 즉시 퇴학, 고소장이 날아옵니다.</li>
       <li>판례 OX는 ${lv.quizT}초 안에. 맞히면 5초 피버, 틀리면 5초 손 저림.</li>
       <li>주먹·판사봉으로 치면 법전이 점점 구겨집니다. 칼·가위로 책 바깥에서 반대편 바깥까지 그으면 조각이 잘려 떨어집니다.</li>
       ${lv.hp > 1 ? `<li>법전이 ${Math.round((lv.hp - 1) * 100)}% 더 두껍고 업그레이드가 ${Math.round((lv.cost - 1) * 100)}% 비쌉니다.</li>` : ''}
@@ -1268,10 +1342,11 @@ function endGame(reason) {
   if (cfg.best[k] == null || v > cfg.best[k]) { cfg.best[k] = v; saveCfg(); }
   if (reason === 'caught') { prof = catcher || profs[0]; }
   if (reason === 'caught') say(isExam() ? '퇴실 조치합니다.' : '당장 나가게!', 3);
-  setTimeout(showResult, reason === 'time' ? 300 : reason === 'caught' ? 2000 : 1100);
+  setTimeout(showResult, reason === 'time' ? 300 : reason === 'caught' ? 2000 : reason === 'assault' ? 2300 : 1100);
   renderUI(true);
 }
 function showResult() {
+  if (G.mode === 'over' && G.reason === 'assault') return showComplaint();
   if (G.mode !== 'over') return;
   const v = gpa(), LG = letter(v);
   const head = G.reason === 'clear' ? `기본6법을 모두 파기했습니다. 남은 시간 ${Math.floor((TOTAL - G.elapsed) / 60)}분 ${Math.floor((TOTAL - G.elapsed) % 60)}초.`
@@ -1320,6 +1395,8 @@ cv.addEventListener('pointerdown', e => {
   const [x, y] = local(e);
   gavel.x = x; gavel.y = y; gavel.seen = true;
   if (G.mode !== 'play') return;
+  const hitP = profAt(x, y);
+  if (hitP) { assault(hitP); return; }
   if (weapon().mode === 'tap') { hit(x, y); return; }
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   startDrag(x, y);
