@@ -627,6 +627,7 @@ function sfxStamp() { tone(220, 60, 0.12, 0.6, 'square'); noise(0.05, 'lowpass',
 function sfxBuy() { tone(660, 990, 0.09, 0.2, 'triangle'); }
 function sfxCough() { noise(0.11, 'bandpass', 520, 0.55, 1.5); setTimeout(() => noise(0.13, 'bandpass', 460, 0.5, 1.5), 170); }
 function sfxTurn() { noise(0.18, 'lowpass', 900, 0.2); }
+function sfxScare(a) { tone(70, 35, 0.6, 0.9, 'sawtooth'); noise(0.45, 'lowpass', 900 + 900 * a, 0.9); tone(520 + 200 * a, 180, 0.35, 0.18, 'square'); }
 function sfxBuzz() { tone(240, 120, 0.45, 0.25, 'square'); tone(180, 90, 0.45, 0.2, 'sawtooth'); }
 function sfxStep() { tone(95, 55, 0.06, 0.16); noise(0.04, 'lowpass', 320, 0.18); }
 function sfxChalk() { noise(0.035, 'highpass', 3800, 0.045); }
@@ -755,6 +756,151 @@ function profUpdateOne(dt) {
     if (prof.t >= prof.dur) profSet('back', nextBack());
   }
 }
+// ---------- caught: the watcher's face lunges at the screen ----------
+let jump = null;
+function startJump() {
+  const n = G.caught, max = L().maxCaught;
+  jump = {
+    t: 0, n, max, exam: isExam(), line: prof.say, tilt: (Math.random() - 0.5) * 0.12,
+    dur: 1.25 + 0.15 * n,
+    creases: Array.from({ length: 14 }, () => ({ x: rand(-70, 70), y: rand(-80, 80), a: Math.random() * Math.PI, len: rand(30, 70) })),
+  };
+  sfxScare(n / max);
+}
+function drawAngryFace(a, n, exam, t) {
+  const skin = exam ? '#e8c4a0' : '#e6c2a2';
+  const hairC = exam ? '#1c1a18' : '#cfccc4';
+  // shoulders
+  ctx.fillStyle = exam ? '#2e3a4d' : '#3d4350';
+  ctx.beginPath(); ctx.moveTo(-150, 210); ctx.quadraticCurveTo(-120, 120, -40, 108); ctx.lineTo(40, 108); ctx.quadraticCurveTo(120, 120, 150, 210); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f2f2ee'; ctx.beginPath(); ctx.moveTo(-34, 106); ctx.lineTo(34, 106); ctx.lineTo(0, 160); ctx.closePath(); ctx.fill();
+  // ears + head
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.ellipse(-97, 5, 16, 26, 0, 0, Math.PI * 2); ctx.ellipse(97, 5, 16, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 0, 95, 112, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(0, 0, 95, 112, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = `rgba(215,40,28,${0.1 + 0.5 * a})`; ctx.fillRect(-100, -120, 200, 240);
+  // crumpled skin: folds that multiply with every catch
+  const nc = Math.min(jump.creases.length, n * 4);
+  for (let i = 0; i < nc; i++) {
+    const c = jump.creases[i];
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a);
+    ctx.strokeStyle = `rgba(110,30,20,${0.22 + 0.2 * a})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-c.len / 2, 0); ctx.quadraticCurveTo(0, 6, c.len / 2, 0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,225,200,0.3)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-c.len / 2, 3); ctx.quadraticCurveTo(0, 9, c.len / 2, 3); ctx.stroke();
+    ctx.restore();
+  }
+  // hair
+  ctx.fillStyle = hairC;
+  if (exam) { ctx.beginPath(); ctx.ellipse(0, -78, 100, 50, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(-100, -80, 20, 40); ctx.fillRect(80, -80, 20, 40); }
+  else { ctx.beginPath(); ctx.ellipse(-88, -30, 18, 44, 0.2, 0, Math.PI * 2); ctx.ellipse(88, -30, 18, 44, -0.2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+  if (!exam) {
+    ctx.strokeStyle = hairC; ctx.lineWidth = 2.5;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 10, -108); ctx.quadraticCurveTo(i * 14 + 6, -128 - Math.abs(i) * 2, i * 18 + 10, -120); ctx.stroke(); }
+  }
+  // forehead wrinkles
+  const nw = Math.min(7, 1 + n * 2);
+  ctx.strokeStyle = `rgba(120,45,35,${0.45 + 0.3 * a})`; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (let i = 0; i < nw; i++) {
+    const y = -60 - i * 7;
+    ctx.beginPath();
+    for (let x = -48; x <= 48; x += 8) { const yy = y + Math.sin(x * 0.12 + i) * (2 + 2 * a); x === -48 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); }
+    ctx.stroke();
+  }
+  // anger veins
+  const veins = [[56, -70], [-58, -66], [74, -30], [-40, -92], [20, -96]];
+  ctx.strokeStyle = '#c0261a'; ctx.lineWidth = 5;
+  for (let i = 0; i < Math.min(veins.length, n); i++) {
+    const [vx, vy] = veins[i], s = 9 + 3 * a + Math.sin(t * 25 + i) * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(vx - s, vy - 3); ctx.quadraticCurveTo(vx - 3, vy - 3, vx - 3, vy - s);
+    ctx.moveTo(vx + 3, vy - s); ctx.quadraticCurveTo(vx + 3, vy - 3, vx + s, vy - 3);
+    ctx.moveTo(vx + s, vy + 3); ctx.quadraticCurveTo(vx + 3, vy + 3, vx + 3, vy + s);
+    ctx.moveTo(vx - 3, vy + s); ctx.quadraticCurveTo(vx - 3, vy + 3, vx - s, vy + 3);
+    ctx.stroke();
+  }
+  // eyes: narrower and more bloodshot as anger rises
+  for (const s of [-1, 1]) {
+    const ex = 38 * s, ey = -12, ry = Math.max(5, 13 - 7 * a);
+    ctx.fillStyle = '#fffaf2'; ctx.beginPath(); ctx.ellipse(ex, ey, 19, ry, 0, 0, Math.PI * 2); ctx.fill();
+    if (a > 0.3) {
+      ctx.strokeStyle = 'rgba(200,30,30,0.7)'; ctx.lineWidth = 1.2;
+      for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(ex + 17 * s * (k % 2 ? 1 : -1), ey + (k - 1.5) * 2.5); ctx.lineTo(ex + 8 * s * (k % 2 ? 1 : -1), ey); ctx.stroke(); }
+    }
+    ctx.fillStyle = '#141414'; ctx.beginPath(); ctx.arc(ex - 3 * s, ey + 1, Math.max(3, 7 - 3 * a), 0, Math.PI * 2); ctx.fill();
+  }
+  // eyebrows: steeper and thicker
+  ctx.strokeStyle = exam ? '#241f1c' : '#b9b4ab'; ctx.lineWidth = 9 + 7 * a; ctx.lineCap = 'round';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(68 * s, -46 - 12 * a); ctx.lineTo(14 * s, -28 + 10 * a); ctx.stroke(); }
+  // glasses for the professor, knocked crooked
+  if (!exam) {
+    ctx.save(); ctx.rotate(0.06 + 0.12 * a);
+    ctx.strokeStyle = '#1e1e1e'; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.arc(-38, -12, 26, 0, Math.PI * 2); ctx.moveTo(64, -12); ctx.arc(38, -12, 26, 0, Math.PI * 2);
+    ctx.moveTo(-12, -14); ctx.quadraticCurveTo(0, -20, 12, -14); ctx.stroke();
+    ctx.restore();
+  }
+  // nose
+  ctx.fillStyle = 'rgba(160,80,60,0.35)';
+  ctx.beginPath(); ctx.moveTo(-2, -6); ctx.quadraticCurveTo(-16, 26, -6, 34); ctx.quadraticCurveTo(6, 38, 14, 32); ctx.quadraticCurveTo(6, 20, 2, -6); ctx.closePath(); ctx.fill();
+  if (!exam) { ctx.fillStyle = '#9a968e'; ctx.beginPath(); ctx.ellipse(0, 46, 36, 10, 0, 0, Math.PI * 2); ctx.fill(); }
+  // shouting mouth, wider every time
+  const mw = 20 + 20 * a, mh = 12 + 18 * a + Math.sin(t * 30) * 2;
+  const my = exam ? 62 : 70;
+  ctx.fillStyle = '#3a0e0a'; ctx.beginPath(); ctx.ellipse(0, my, mw, mh, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(0, my, mw, mh, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#f6f1e6'; ctx.fillRect(-mw, my - mh, mw * 2, mh * 0.42);
+  ctx.fillStyle = '#c2453a'; ctx.beginPath(); ctx.ellipse(0, my + mh * 0.8, mw * 0.6, mh * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // steam once they are about to throw you out
+  if (a >= 0.74) {
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const p = (t * 1.5 + k / 3) % 1;
+      ctx.globalAlpha = 1 - p; ctx.beginPath(); ctx.arc(s * (105 + p * 20), -60 - p * 60, 10 + p * 12, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+function drawJump(dt) {
+  if (!jump) return;
+  jump.t += dt;
+  if (jump.t > jump.dur) { jump = null; return; }
+  const a = Math.min(1, jump.n / jump.max), t = jump.t;
+  const inT = Math.min(1, t / 0.16), out = Math.max(0, (t - (jump.dur - 0.25)) / 0.25);
+  const R = Math.min(W, H) * (0.24 + 0.24 * a) * (jump.n >= jump.max ? 1.2 : 1);
+  const sc = 0.2 + 0.8 * easeOutBack(inT);
+  const jit = reduceMotion ? 0 : (2 + 8 * a) * (1 - out);
+  ctx.save();
+  ctx.globalAlpha = 1 - out;
+  ctx.fillStyle = `rgba(20,4,2,${0.45 + 0.3 * a})`; ctx.fillRect(0, 0, W, H);
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.2, W / 2, H / 2, Math.max(W, H) * 0.7);
+  vg.addColorStop(0, 'rgba(200,30,20,0)'); vg.addColorStop(1, `rgba(200,30,20,${0.35 + 0.3 * a})`);
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(W / 2 + (Math.random() - 0.5) * jit, H * 0.56 + (Math.random() - 0.5) * jit);
+  ctx.rotate(jump.tilt + (Math.random() - 0.5) * 0.03 * a);
+  const k = sc * R / 100;
+  ctx.scale(k * (1 + 0.08 * a), k * (1 - 0.06 * a));
+  drawAngryFace(a, jump.n, jump.exam, t);
+  ctx.restore();
+  if (jump.line) {
+    const fs = Math.min(W * 0.08, 34) * (1 + 0.25 * a);
+    ctx.font = `400 ${fs}px "Black Han Sans", sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const ty = Math.max(fs, H * 0.1);
+    ctx.lineWidth = 7; ctx.strokeStyle = '#1a0806'; ctx.strokeText(jump.line, W / 2, ty, W - 24);
+    ctx.fillStyle = '#fff1e6'; ctx.fillText(jump.line, W / 2, ty, W - 24);
+    ctx.font = `600 ${Math.max(13, fs * 0.45)}px "IBM Plex Sans KR", sans-serif`;
+    const tag = jump.n >= jump.max ? '퇴실 조치' : `적발 ${jump.n} / ${jump.max}`;
+    ctx.lineWidth = 4; ctx.strokeText(tag, W / 2, ty + fs * 0.85);
+    ctx.fillStyle = '#ff8a6a'; ctx.fillText(tag, W / 2, ty + fs * 0.85);
+  }
+  ctx.restore();
+}
 let redFlash = 0;
 function checkCaught() {
   const c = profs.find(p => watchOne(p) && !p.caughtThis);
@@ -763,6 +909,7 @@ function checkCaught() {
   prof.caughtThis = true; G.caught++; prof.angry = 2.4;
   if (prof.state === 'look') prof.dur += 1.0;
   say(pick(isExam() ? EXAM_CAUGHT : CAUGHT_LINES), 2.2);
+  startJump();
   sfxBuzz(); shake = 18; redFlash = 1; combo = 0;
   float(W / 2, TB() + 40, G.caught >= L().maxCaught ? '퇴실 조치!' : `적발 ${G.caught}/${L().maxCaught} · 학점 -${L().pen}`, 22, '#ff7a5c', 'ui');
   if (G.caught >= L().maxCaught) endGame('caught');
@@ -804,7 +951,7 @@ function bookRect() {
   const th = book ? book.thick : 20;
   return { cx: W / 2 - th * 0.3, cy: top + ah / 2 - th * 0.25 + enterY, w, h };
 }
-function canHit() { return G.mode === 'play' && !transition && book && book.enter >= 1; }
+function canHit() { return G.mode === 'play' && !transition && !jump && book && book.enter >= 1; }
 function hit(px, py) {
   if (!canHit()) return;
   const r = bookRect(), c = polyCentroid(book.poly);
@@ -1052,7 +1199,7 @@ function startGame() {
   resetG();
   newBook();
   parts.length = 0; floats.length = 0; chunks.length = 0; transition = null; stamp = null; combo = 0; lastHit = 0;
-  placeProf(); startWatchers(4.5);
+  placeProf(); startWatchers(4.5); jump = null;
   G.mode = 'play';
   hideOverlay();
   say(isExam() ? '시험 시작합니다. 휴대전화 꺼 주세요.' : '자, 오늘은 헌법부터 시작하지.', 2.2);
@@ -1067,7 +1214,7 @@ function endGame(reason) {
   if (cfg.best[k] == null || v > cfg.best[k]) { cfg.best[k] = v; saveCfg(); }
   if (reason === 'caught') { prof = catcher || profs[0]; }
   if (reason === 'caught') say(isExam() ? '퇴실 조치합니다.' : '당장 나가게!', 3);
-  setTimeout(showResult, reason === 'time' ? 300 : 1100);
+  setTimeout(showResult, reason === 'time' ? 300 : reason === 'caught' ? 2000 : 1100);
   renderUI(true);
 }
 function showResult() {
@@ -1773,7 +1920,8 @@ function frame(now) {
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   }
   drawHud(t);
-  if (!transition && G.mode === 'play') drawTool(t);
+  drawJump(dt);
+  if (!transition && G.mode === 'play' && !jump) drawTool(t);
   renderUI(false);
   requestAnimationFrame(frame);
 }
