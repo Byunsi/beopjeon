@@ -330,7 +330,7 @@ const WEAPONS = [
   { id: 'gavel', name: '판사봉', desc: '탭 · 구기기', mode: 'tap', mult: 1 },
 ];
 const UPS = [
-  { id: 'power', name: '무기 강화', base: 20, mult: 2.2, max: 30, effect: l => `한 번에 ${clickBase(l)}쪽` },
+  { id: 'power', name: '무기 강화', base: 20, mult: 2.2, max: 30, effect: l => { const nt = TIER_LV.find(m => m > l); return `한 번에 ${clickBase(l)}쪽` + (nt != null ? ` · Lv.${nt} 진화` : ' · 최종 진화'); } },
   { id: 'auto', name: '스터디원 모집', base: 60, mult: 2.4, max: 20, effect: l => l ? `초당 ${fmt(autoPerSec(l, G.power))}쪽 · 눈치 빠름` : '감시당할 땐 멈춤' },
   { id: 'crit', name: '형광펜 칠하기', base: 40, mult: 2.6, max: 12, effect: l => `치명타 ${Math.round(critChance(l) * 100)}% · 5배` },
 ];
@@ -343,6 +343,15 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const weapon = () => WEAPONS.find(w => w.id === cfg.weapon) || WEAPONS[0];
+const TIER_LV = [0, 2, 4, 7, 10];
+const TIER_NAMES = {
+  fist: ['맨주먹', '붕대 감은 주먹', '권투 글러브', '황동 너클', '다이아몬드 건틀렛'],
+  knife: ['커터칼', '과도', '식칼', '사냥칼', '다이아몬드 단검'],
+  scissors: ['문구 가위', '사무용 가위', '재단 가위', '황금 가위', '다이아몬드 가위'],
+  gavel: ['나무 판사봉', '호두나무 판사봉', '금장 판사봉', '은 판사봉', '다이아몬드 판사봉'],
+};
+const tierOf = lv => { let t = 0; TIER_LV.forEach((m, i) => { if (lv >= m) t = i; }); return t; };
+const weaponTier = () => tierOf(G.power || 0);
 
 // ---------- settings (per viewer) ----------
 // ---------- leaderboard (Supabase; filled in after the project exists) ----------
@@ -484,6 +493,7 @@ function resetG() {
     cleared: 0, caught: 0, quizOK: 0, quizNG: 0, best: 0, feverUntil: -1, slowUntil: -1,
     nextQuiz: 28, deck: shuffle(QUIZ.slice()), reason: '',
   });
+  if (WEAPONS[0].el) syncWeaponLabels();
 }
 function progress() {
   if (G.cleared >= BOOKS.length) return 1;
@@ -526,11 +536,15 @@ UPS.forEach(u => {
 WEAPONS.forEach((w, i) => {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'wp'; b.id = 'wp-' + w.id;
-  b.innerHTML = `${w.name}<small>${i + 1} · ${w.desc}</small>`;
+  b.innerHTML = `${w.name}<small></small>`;
   b.addEventListener('click', () => setWeapon(w.id, true));
   $('weapons').appendChild(b); w.el = b;
 });
 let drag = null, toolKick = 0;
+function syncWeaponLabels() {
+  const tr = weaponTier();
+  WEAPONS.forEach((w, i) => { w.el.querySelector('small').textContent = `${i + 1} · ${TIER_NAMES[w.id][tr]}`; });
+}
 function setWeapon(id, announce) {
   cfg.weapon = id; drag = null; toolKick = 0;
   WEAPONS.forEach(w => w.el.setAttribute('aria-pressed', String(w.id === id)));
@@ -543,9 +557,16 @@ function buy(u) {
   if (l >= u.max) return;
   const c = costOf(u, l);
   if (G.pages < c) return;
+  const before = weaponTier();
   G.pages -= c; G[u.id]++;
   initAudio(); sfxBuy();
   float(W / 2, TB() + 26, `${u.name} Lv.${G[u.id]}`, 18, '#f2c784', 'ui');
+  if (u.id === 'power' && weaponTier() > before) {
+    syncWeaponLabels();
+    sfxFever();
+    flash = 0.8;
+    float(W / 2, TB() + 70, `무기 진화! ${TIER_NAMES[weapon().id][weaponTier()]}`, 30, '#ffd36b', 'crit');
+  }
   renderUI(true);
 }
 let lastUI = 0;
@@ -1669,49 +1690,113 @@ function drawChunks() {
     ctx.restore();
   }
 }
-function drawGavel() {
-  const lvl = G.power, s = 0.85 + Math.min(0.5, lvl * 0.02);
-  const px = gavel.x, py = gavel.y, L = 108 * s, ang0 = Math.atan2(-80, -70);
-  ctx.save();
-  ctx.translate(px - Math.cos(ang0) * L, py - Math.sin(ang0) * L);
-  ctx.rotate(ang0 + gavel.swing);
-  const hg = ctx.createLinearGradient(0, -6 * s, 0, 6 * s);
-  hg.addColorStop(0, '#7a4a2a'); hg.addColorStop(0.5, '#a96d3f'); hg.addColorStop(1, '#5a341c');
-  ctx.fillStyle = hg; roundRect(-8 * s, -5 * s, L, 10 * s, 4 * s); ctx.fill();
-  ctx.fillStyle = '#3a2112'; roundRect(-14 * s, -7 * s, 16 * s, 14 * s, 6 * s); ctx.fill();
-  const hw = 38 * s, hl = 92 * s;
-  const head = ctx.createLinearGradient(L - hw / 2, 0, L + hw / 2, 0);
-  const tier = lvl >= 12 ? ['#c9c9cf', '#f4f4f8', '#77777f'] : lvl >= 6 ? ['#2b1a10', '#5a3520', '#1a0f08'] : ['#6b3f22', '#a8693b', '#4a2a15'];
-  head.addColorStop(0, tier[0]); head.addColorStop(0.45, tier[1]); head.addColorStop(1, tier[2]);
-  ctx.fillStyle = head; roundRect(L - hw / 2, -hl / 2, hw, hl, 8 * s); ctx.fill();
-  ctx.fillStyle = '#d6aa4c';
-  ctx.fillRect(L - hw / 2, -hl / 2 + 12 * s, hw, 5 * s); ctx.fillRect(L - hw / 2, hl / 2 - 17 * s, hw, 5 * s);
+// ---------- weapons evolve with 무기 강화 level ----------
+function diamondGrad(x0, y0, x1, y1) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  g.addColorStop(0, '#f2feff'); g.addColorStop(0.3, '#9fe8f7'); g.addColorStop(0.55, '#e8fcff');
+  g.addColorStop(0.8, '#6fcde6'); g.addColorStop(1, '#d9f8ff');
+  return g;
+}
+function sparkle(x, y, r, t, phase) {
+  const s = r * (0.55 + 0.45 * Math.abs(Math.sin(t * 5 + phase)));
+  ctx.save(); ctx.translate(x, y); ctx.rotate(t * 1.5 + phase);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? s * 0.25 : s; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-function drawTool(t) {
-  if (!gavel.seen) { const r = bookRect(); gavel.x = r.cx + r.w * 0.28; gavel.y = r.cy - r.h * 0.05; }
-  const wid = weapon().id;
-  if (wid === 'gavel') return drawGavel();
-  const x = gavel.x, y = gavel.y, k = toolKick, lvl = G.power;
-  const s = 0.9 + Math.min(0.4, lvl * 0.03);
-  ctx.save(); ctx.translate(x, y);
-  if (wid === 'fist') {
-    const sc = s * (1 - 0.18 * k);
-    ctx.rotate(-0.3 + k * 0.15); ctx.scale(sc, sc);
-    const red = lvl >= 12 ? ['#f3d27a', '#c99a2e', '#8a6516'] : ['#e5473a', '#b8281d', '#7a1710'];
+function glow(color, blur) { ctx.shadowColor = color; ctx.shadowBlur = blur; }
+function noGlow() { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; }
+
+function drawFistShape(skin, dark) {
+  ctx.fillStyle = skin; roundRect(-16, 20, 36, 32, 9); ctx.fill();
+  roundRect(-31, -28, 62, 54, 18); ctx.fill();
+  for (const kx of [-21, -7, 7, 21]) { ctx.beginPath(); ctx.arc(kx, -24, 9, 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = dark; ctx.lineWidth = 1.6;
+  for (const kx of [-14, 0, 14]) { ctx.beginPath(); ctx.moveTo(kx, -26); ctx.lineTo(kx, 2); ctx.stroke(); }
+  ctx.fillStyle = skin; roundRect(-38, -2, 40, 17, 8); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-34, 6); ctx.quadraticCurveTo(-14, 10, 0, 5); ctx.stroke();
+}
+function drawFist(tier, k, t) {
+  const skin = '#e8c09a', dark = 'rgba(120,70,40,0.55)';
+  if (tier === 0) { drawFistShape(skin, dark); return; }
+  if (tier === 1) {
+    drawFistShape(skin, dark);
+    ctx.fillStyle = '#f5f2ea'; ctx.strokeStyle = '#d4cdbd'; ctx.lineWidth = 1.2;
+    for (const [y, h] of [[-32, 14], [-17, 12], [24, 9], [36, 9]]) {
+      ctx.save(); ctx.translate(0, y); ctx.rotate(-0.08);
+      roundRect(y > 0 ? -18 : -33, 0, y > 0 ? 40 : 66, h, 4); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.strokeStyle = '#f5f2ea'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(20, 44); ctx.quadraticCurveTo(34, 52 + Math.sin(t * 6) * 3, 30, 64); ctx.stroke();
+    return;
+  }
+  if (tier === 2) {
     ctx.fillStyle = '#efe6d6'; roundRect(-20, 22, 46, 30, 7); ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(-20, 30, 46, 3); ctx.fillRect(-20, 40, 46, 3);
     const g = ctx.createRadialGradient(-10, -14, 4, 0, 0, 46);
-    g.addColorStop(0, red[0]); g.addColorStop(0.6, red[1]); g.addColorStop(1, red[2]);
+    g.addColorStop(0, '#e5473a'); g.addColorStop(0.6, '#b8281d'); g.addColorStop(1, '#7a1710');
     ctx.fillStyle = g; roundRect(-34, -34, 68, 62, 28); ctx.fill();
-    ctx.fillStyle = red[2]; roundRect(-42, -4, 28, 28, 14); ctx.fill();
-    ctx.fillStyle = red[1]; roundRect(-40, -2, 24, 23, 12); ctx.fill();
+    ctx.fillStyle = '#7a1710'; roundRect(-42, -4, 28, 28, 14); ctx.fill();
+    ctx.fillStyle = '#b8281d'; roundRect(-40, -2, 24, 23, 12); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-18, -2); ctx.quadraticCurveTo(4, 6, 26, -2); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(-8, -20, 14, 7, -0.4, 0, Math.PI * 2); ctx.fill();
-  } else if (wid === 'knife') {
-    ctx.rotate(-0.85 + (drag && drag.ang != null ? Math.sin(drag.ang) * 0.15 : 0) - k * 0.1);
-    ctx.scale(s, s);
+    return;
+  }
+  if (tier === 3) {
+    drawFistShape('#2a2522', 'rgba(255,255,255,0.12)');
+    const g = ctx.createLinearGradient(0, -40, 0, -14);
+    g.addColorStop(0, '#fbe08a'); g.addColorStop(0.5, '#c9962e'); g.addColorStop(1, '#7d5a14');
+    ctx.fillStyle = g; roundRect(-36, -36, 72, 20, 8); ctx.fill();
+    ctx.strokeStyle = '#5e430f'; ctx.lineWidth = 2;
+    for (const kx of [-21, -7, 7, 21]) { ctx.beginPath(); ctx.arc(kx, -26, 6, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = g;
+    for (const kx of [-21, -7, 7, 21]) { ctx.beginPath(); ctx.moveTo(kx - 5, -36); ctx.lineTo(kx, -48); ctx.lineTo(kx + 5, -36); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(-30, -34, 50, 3);
+    return;
+  }
+  // tier 4: diamond gauntlet
+  glow('rgba(140,230,255,0.9)', 22);
+  ctx.fillStyle = diamondGrad(-30, 20, 30, 56); roundRect(-22, 18, 48, 36, 6); ctx.fill();
+  ctx.fillStyle = diamondGrad(-34, -36, 34, 26); roundRect(-34, -34, 68, 60, 14); ctx.fill();
+  noGlow();
+  ctx.strokeStyle = 'rgba(40,120,150,0.55)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (const kx of [-17, 0, 17]) { ctx.moveTo(kx, -34); ctx.lineTo(kx + 4, -8); ctx.lineTo(kx - 3, 26); }
+  ctx.moveTo(-34, -8); ctx.lineTo(34, -12); ctx.moveTo(-22, 32); ctx.lineTo(26, 30); ctx.moveTo(-22, 44); ctx.lineTo(26, 42);
+  ctx.stroke();
+  for (const kx of [-24, -8, 8, 24]) {
+    ctx.fillStyle = diamondGrad(kx - 7, -48, kx + 7, -32);
+    ctx.beginPath(); ctx.moveTo(kx, -50); ctx.lineTo(kx + 7, -38); ctx.lineTo(kx, -30); ctx.lineTo(kx - 7, -38); ctx.closePath(); ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(-12, -18, 12, 5, -0.5, 0, Math.PI * 2); ctx.fill();
+  sparkle(-30, -40, 9, t, 0); sparkle(32, -14, 7, t, 2); sparkle(14, 40, 6, t, 4);
+}
+
+function drawKnife(tier, k, t) {
+  if (tier === 0) { // 커터칼
+    ctx.fillStyle = '#d7dbe0';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(44, -9); ctx.lineTo(44, 3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,95,105,0.6)'; ctx.lineWidth = 1;
+    for (let x = 10; x < 44; x += 8) { ctx.beginPath(); ctx.moveTo(x, -x * 9 / 44); ctx.lineTo(x + 4, 2); ctx.stroke(); }
+    ctx.fillStyle = '#f0c419'; roundRect(44, -11, 82, 16, 4); ctx.fill();
+    ctx.fillStyle = '#c99c06'; ctx.fillRect(60, -13, 10, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(44, -1, 82, 3);
+    return;
+  }
+  if (tier === 1) { // 과도
+    const bg = ctx.createLinearGradient(0, -8, 0, 6); bg.addColorStop(0, '#f6f7f9'); bg.addColorStop(1, '#8d929a');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(20, -9, 50, -8); ctx.lineTo(50, 5); ctx.lineTo(8, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#9a6a3c'; roundRect(50, -8, 52, 13, 6); ctx.fill();
+    ctx.fillStyle = '#d9c3a0'; for (const rx of [64, 86]) { ctx.beginPath(); ctx.arc(rx, -1.5, 2, 0, Math.PI * 2); ctx.fill(); }
+    return;
+  }
+  if (tier === 2) { // 식칼
     const bg = ctx.createLinearGradient(0, -12, 0, 8);
     bg.addColorStop(0, '#f6f7f9'); bg.addColorStop(0.5, '#b9bec6'); bg.addColorStop(1, '#6f747c');
     ctx.fillStyle = bg;
@@ -1719,24 +1804,123 @@ function drawTool(t) {
     ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2, 1); ctx.lineTo(78, 5); ctx.stroke();
     ctx.fillStyle = '#8c8f95'; ctx.fillRect(78, -14, 7, 22);
     ctx.fillStyle = '#2a1a10'; roundRect(85, -10, 52, 15, 6); ctx.fill();
-    ctx.fillStyle = '#c9c2b4';
-    for (const rx of [96, 110, 124]) { ctx.beginPath(); ctx.arc(rx, -2.5, 2.2, 0, Math.PI * 2); ctx.fill(); }
-  } else {
-    const open = 0.08 + 0.42 * (1 - k);
-    ctx.rotate(-0.8); ctx.scale(s, s);
-    for (const sd of [-1, 1]) {
-      ctx.save(); ctx.translate(52, 0); ctx.rotate(sd * open / 2); ctx.translate(-52, 0);
-      const bg = ctx.createLinearGradient(0, -6, 0, 6);
-      bg.addColorStop(0, '#eef0f3'); bg.addColorStop(1, '#8a9099');
-      ctx.fillStyle = bg;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(56, -sd - 6); ctx.lineTo(56, -sd + 6); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#e0592f'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(58, 0); ctx.lineTo(84, -sd * 12); ctx.stroke();
-      ctx.lineWidth = 6; ctx.beginPath(); ctx.ellipse(98, -sd * 17, 15, 10, -sd * 0.4, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
-    ctx.fillStyle = '#4a4d52'; ctx.beginPath(); ctx.arc(52, 0, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c9c2b4'; for (const rx of [96, 110, 124]) { ctx.beginPath(); ctx.arc(rx, -2.5, 2.2, 0, Math.PI * 2); ctx.fill(); }
+    return;
   }
+  if (tier === 3) { // 사냥칼
+    const bg = ctx.createLinearGradient(0, -14, 0, 8);
+    bg.addColorStop(0, '#e9ecef'); bg.addColorStop(0.5, '#8e959e'); bg.addColorStop(1, '#3f444b');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(16, -4, 30, -14);
+    for (let x = 30; x < 82; x += 6) { ctx.lineTo(x + 3, -18); ctx.lineTo(x + 6, -14); }
+    ctx.lineTo(84, -14); ctx.lineTo(84, 8); ctx.quadraticCurveTo(30, 10, 0, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,30,35,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(24, -6); ctx.lineTo(80, -6); ctx.stroke();
+    ctx.fillStyle = '#2b2b2b'; roundRect(84, -22, 8, 36, 3); ctx.fill();
+    ctx.fillStyle = '#1b1b1b'; roundRect(92, -11, 54, 18, 7); ctx.fill();
+    ctx.strokeStyle = '#444'; ctx.lineWidth = 1.5; for (let x = 98; x < 142; x += 7) { ctx.beginPath(); ctx.moveTo(x, -10); ctx.lineTo(x + 3, 6); ctx.stroke(); }
+    return;
+  }
+  // tier 4: diamond dagger
+  glow('rgba(140,230,255,0.9)', 20);
+  ctx.fillStyle = diamondGrad(0, -14, 90, 10);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(84, -14); ctx.lineTo(90, -2); ctx.lineTo(84, 10); ctx.closePath(); ctx.fill();
+  noGlow();
+  ctx.strokeStyle = 'rgba(40,120,150,0.6)'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(90, -2); ctx.moveTo(30, -5); ctx.lineTo(40, 3); ctx.moveTo(55, -9); ctx.lineTo(65, 6); ctx.stroke();
+  const gg = ctx.createLinearGradient(0, -24, 0, 24); gg.addColorStop(0, '#fbe08a'); gg.addColorStop(1, '#a8781c');
+  ctx.fillStyle = gg; roundRect(88, -24, 9, 46, 4); ctx.fill();
+  ctx.fillStyle = '#2b1d3a'; roundRect(97, -9, 46, 15, 6); ctx.fill();
+  ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(148, -1.5, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = diamondGrad(142, -8, 154, 5); ctx.beginPath(); ctx.moveTo(148, -7); ctx.lineTo(153, -1.5); ctx.lineTo(148, 4); ctx.lineTo(143, -1.5); ctx.closePath(); ctx.fill();
+  sparkle(30, -14, 7, t, 0); sparkle(70, 12, 6, t, 2.5); sparkle(92, -30, 6, t, 5);
+}
+
+function drawScissors(tier, k, t) {
+  const open = 0.08 + 0.42 * (1 - k);
+  const conf = [
+    { len: 44, piv: 44, blade: ['#eef0f3', '#a8aeb6'], handle: '#ef6aa0', w: 6, ring: [11, 8], tip: true },
+    { len: 56, piv: 52, blade: ['#eef0f3', '#8a9099'], handle: '#e0592f', w: 6, ring: [15, 10] },
+    { len: 74, piv: 66, blade: ['#f4f5f7', '#5d636b'], handle: '#1c1c1e', w: 8, ring: [17, 11] },
+    { len: 74, piv: 66, blade: ['#fff3c4', '#b8861f'], handle: '#c9962e', w: 8, ring: [17, 11], gold: true },
+    { len: 80, piv: 70, blade: null, handle: '#c9962e', w: 8, ring: [17, 11], diamond: true },
+  ][tier];
+  const P = conf.piv;
+  for (const sd of [-1, 1]) {
+    ctx.save(); ctx.translate(P, 0); ctx.rotate(sd * open / 2); ctx.translate(-P, 0);
+    if (conf.diamond) { glow('rgba(140,230,255,0.9)', 16); ctx.fillStyle = diamondGrad(0, -8, P, 8); }
+    else { const bg = ctx.createLinearGradient(0, -6, 0, 6); bg.addColorStop(0, conf.blade[0]); bg.addColorStop(1, conf.blade[1]); ctx.fillStyle = bg; }
+    ctx.beginPath();
+    if (conf.tip) { ctx.moveTo(4, -sd * 2); ctx.arc(4, 0, 3, Math.PI / 2, Math.PI * 1.5); }
+    else ctx.moveTo(0, 0);
+    ctx.lineTo(P + 4, -sd - 7); ctx.lineTo(P + 4, -sd + 7); ctx.closePath(); ctx.fill();
+    noGlow();
+    if (conf.diamond) { ctx.strokeStyle = 'rgba(40,120,150,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(P, -sd * 2); ctx.stroke(); }
+    ctx.strokeStyle = conf.handle; ctx.lineWidth = conf.w + 1; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(P + 6, 0); ctx.lineTo(P + 32, -sd * 12); ctx.stroke();
+    ctx.lineWidth = conf.w; ctx.beginPath(); ctx.ellipse(P + 46, -sd * 17, conf.ring[0], conf.ring[1], -sd * 0.4, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = conf.gold || conf.diamond ? '#7d5a14' : '#4a4d52';
+  ctx.beginPath(); ctx.arc(P, 0, 4, 0, Math.PI * 2); ctx.fill();
+  if (conf.diamond) { ctx.fillStyle = diamondGrad(P - 5, -5, P + 5, 5); ctx.beginPath(); ctx.arc(P, 0, 3, 0, Math.PI * 2); ctx.fill(); sparkle(20, -12, 7, t, 1); sparkle(56, 14, 6, t, 3); }
+  if (conf.gold) sparkle(30, -10, 5, t, 2);
+}
+
+function drawGavel(t) {
+  const lvl = G.power, tier = weaponTier(), s = 0.85 + Math.min(0.5, lvl * 0.02);
+  const px = gavel.x, py = gavel.y, L = 108 * s, ang0 = Math.atan2(-80, -70);
+  ctx.save();
+  ctx.translate(px - Math.cos(ang0) * L, py - Math.sin(ang0) * L);
+  ctx.rotate(ang0 + gavel.swing);
+  const woods = [['#c89a63', '#e2b984', '#9a7046'], ['#6b3f22', '#a8693b', '#4a2a15'], ['#3a160d', '#6e2a17', '#210a05'], ['#9da3ab', '#f4f5f8', '#6c717a'], null];
+  const hg = ctx.createLinearGradient(0, -6 * s, 0, 6 * s);
+  const hc = tier >= 3 ? ['#5c6068', '#c9ced6', '#3c3f45'] : woods[Math.min(tier, 2)];
+  hg.addColorStop(0, hc[0]); hg.addColorStop(0.5, hc[1]); hg.addColorStop(1, hc[2]);
+  ctx.fillStyle = hg; roundRect(-8 * s, -5 * s, L, 10 * s, 4 * s); ctx.fill();
+  ctx.fillStyle = tier >= 2 ? '#c9962e' : '#3a2112'; roundRect(-14 * s, -7 * s, 16 * s, 14 * s, 6 * s); ctx.fill();
+  const hw = 38 * s, hl = 92 * s;
+  if (tier === 4) { glow('rgba(140,230,255,0.9)', 24); ctx.fillStyle = diamondGrad(L - hw / 2, -hl / 2, L + hw / 2, hl / 2); }
+  else {
+    const c = woods[tier];
+    const head = ctx.createLinearGradient(L - hw / 2, 0, L + hw / 2, 0);
+    head.addColorStop(0, c[0]); head.addColorStop(0.45, c[1]); head.addColorStop(1, c[2]);
+    ctx.fillStyle = head;
+  }
+  roundRect(L - hw / 2, -hl / 2, hw, hl, 8 * s); ctx.fill();
+  noGlow();
+  const band = tier === 0 ? '#7a5634' : tier === 3 ? '#e9ecf0' : '#d6aa4c';
+  const bw = tier >= 2 ? 8 : 5;
+  ctx.fillStyle = band;
+  ctx.fillRect(L - hw / 2, -hl / 2 + 12 * s, hw, bw * s); ctx.fillRect(L - hw / 2, hl / 2 - (12 + bw) * s, hw, bw * s);
+  if (tier === 4) {
+    ctx.strokeStyle = 'rgba(40,120,150,0.5)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(L - hw / 2, -10 * s); ctx.lineTo(L + hw / 2, 6 * s); ctx.moveTo(L - hw / 2, 20 * s); ctx.lineTo(L + hw / 2, -24 * s); ctx.stroke();
+    sparkle(L - hw / 2, -hl / 2, 9, t, 0); sparkle(L + hw / 2, hl / 3, 7, t, 2.4);
+  }
+  if (tier >= 2 && tier < 4) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(L - hw / 2 + 4 * s, -hl / 2 + 4 * s, 4 * s, hl - 8 * s); }
+  ctx.restore();
+}
+function drawTool(t) {
+  if (!gavel.seen) { const r = bookRect(); gavel.x = r.cx + r.w * 0.28; gavel.y = r.cy - r.h * 0.05; }
+  const wid = weapon().id, tier = weaponTier();
+  if (wid === 'gavel') return drawGavel(t);
+  const x = gavel.x, y = gavel.y, k = toolKick, lvl = G.power;
+  const s = 0.9 + Math.min(0.4, lvl * 0.03);
+  ctx.save(); ctx.translate(x, y);
+  if (wid === 'fist') {
+    const sc = s * (1 - 0.18 * k);
+    ctx.rotate(-0.3 + k * 0.15); ctx.scale(sc, sc);
+    drawFist(tier, k, t);
+  } else if (wid === 'knife') {
+    ctx.rotate(-0.85 + (drag && drag.ang != null ? Math.sin(drag.ang) * 0.15 : 0) - k * 0.1);
+    ctx.scale(s, s);
+    drawKnife(tier, k, t);
+  } else {
+    ctx.rotate(-0.8); ctx.scale(s, s);
+    drawScissors(tier, k, t);
+  }
+  noGlow();
   ctx.restore();
 }
 function drawParts() {
