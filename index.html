@@ -106,6 +106,16 @@ canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
 .card p, .card li { font-family: var(--f-serif); font-size: 0.86rem; line-height: 1.6; margin: 0; }
 .card ol { padding-left: 1.2em; margin: 0; display: grid; gap: 3px; }
 .card .small { font: 400 0.72rem var(--f-ui); color: var(--card-dim); }
+.lvs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.lv {
+  font: 400 1.05rem var(--f-display); color: var(--card-ink);
+  background: transparent; border: 1.5px solid var(--card-ink); border-radius: 6px;
+  padding: 7px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px;
+}
+.lv small { font: 400 0.68rem var(--f-ui); color: var(--card-dim); }
+.lv[aria-pressed="true"] { background: var(--card-ink); color: var(--paper); }
+.lv[aria-pressed="true"] small { color: var(--lamp); }
+.lv:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 .btn {
   font: 600 1rem var(--f-ui); background: var(--card-ink); color: var(--paper);
   border: 0; border-radius: 6px; padding: 12px 18px; cursor: pointer; width: 100%; margin-top: 4px;
@@ -198,7 +208,7 @@ canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
   </header>
 
   <div class="stage" id="stage">
-    <canvas id="cv" tabindex="0" aria-label="강의실. 교수님이 칠판을 보는 동안 법전을 부수세요."></canvas>
+    <canvas id="cv" tabindex="0" aria-label="강의실. 감시하는 사람이 보지 않을 때 법전을 부수세요."></canvas>
     <div class="ov" id="ov" hidden></div>
   </div>
 
@@ -210,7 +220,17 @@ canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
 
 <script>
 (() => {
-const TOTAL = 300, MAX_CAUGHT = 4;
+const TOTAL = 300;
+const LEVELS = [
+  { id: 'lecture', name: '본강의', tag: '쉬움', exam: false, back: [3.2, 7.5], warn: [0.9, 0.55], fake: 0.22, look: [1.3, 2.6], maxCaught: 4, pen: 0.5, hp: 1, cost: 1, quizT: 10, speed: 0 },
+  { id: 'mid', name: '중간고사', tag: '보통', exam: true, back: [2.6, 6], warn: [0.75, 0.45], fake: 0.28, look: [1.5, 2.8], maxCaught: 4, pen: 0.6, hp: 1.15, cost: 1.1, quizT: 8, speed: 45 },
+  { id: 'final', name: '기말고사', tag: '어려움', exam: true, back: [2, 5], warn: [0.6, 0.35], fake: 0.32, look: [1.6, 3.0], maxCaught: 3, pen: 0.7, hp: 1.3, cost: 1.2, quizT: 7, speed: 60 },
+  { id: 'bar', name: '변호사시험', tag: '지옥', exam: true, back: [1.5, 4], warn: [0.45, 0.25], fake: 0.38, look: [1.8, 3.2], maxCaught: 2, pen: 1.0, hp: 1.45, cost: 1.3, quizT: 6, speed: 75 },
+];
+const L = () => LEVELS.find(l => l.id === cfg.level) || LEVELS[0];
+const isExam = () => L().exam;
+const who = () => isExam() ? '감독관' : '교수님';
+const maxHpOf = i => Math.round(BOOKS[i].hp * L().hp / 100) * 100;
 const BOOKS = [
   { name: '헌법', hanja: '大韓民國憲法', color: '#203a5e', hp: 1500,
     board: ['과잉금지원칙 (제37조 제2항)', '① 목적의 정당성 ② 수단의 적합성', '③ 침해의 최소성 ④ 법익의 균형성'],
@@ -275,6 +295,7 @@ const QUIZ = [
     src: '대법원 2020. 6. 18. 선고 전원합의체 판결', ex: '저당권 설정 의무는 자신의 사무일 뿐 「타인의 사무」가 아니어서 배임죄가 성립하지 않는다.' },
 ];
 const CRIT_WORDS = ['위헌!', '파기!', '기각!', '각하!', '무효!', '취소!'];
+const EXAM_CAUGHT = ['수험생! 지금 뭐 하는 거예요?', '부정행위로 적발합니다.', '법전 찢으면 안 됩니다!', '수험번호 불러 주세요.'];
 const CAUGHT_LINES = ['거기! 뭐 하는 건가!', '자네, 법전을 왜 찢고 있지?', '출석부 가져오게!', '그거 내 수업 교재 아닌가?', '앞으로 나와서 풀어 보게!'];
 const WEAPONS = [
   { id: 'fist', name: '주먹', desc: '탭 · 구기기', mode: 'tap', mult: 1 },
@@ -284,13 +305,13 @@ const WEAPONS = [
 ];
 const UPS = [
   { id: 'power', name: '무기 강화', base: 20, mult: 2.2, max: 30, effect: l => `한 번에 ${clickBase(l)}쪽` },
-  { id: 'auto', name: '스터디원 모집', base: 60, mult: 2.4, max: 20, effect: l => l ? `초당 ${fmt(autoPerSec(l, G.power))}쪽 · 눈치 빠름` : '교수님 볼 땐 멈춤' },
+  { id: 'auto', name: '스터디원 모집', base: 60, mult: 2.4, max: 20, effect: l => l ? `초당 ${fmt(autoPerSec(l, G.power))}쪽 · 눈치 빠름` : '감시당할 땐 멈춤' },
   { id: 'crit', name: '형광펜 칠하기', base: 40, mult: 2.6, max: 12, effect: l => `치명타 ${Math.round(critChance(l) * 100)}% · 5배` },
 ];
 const clickBase = l => 2 + 2 * l + Math.floor(l * l * 0.3);
 const autoPerSec = (a, p) => a * (2 + p);
 const critChance = l => 0.05 + 0.045 * l;
-const costOf = (u, l) => Math.floor(u.base * Math.pow(u.mult, l));
+const costOf = (u, l) => Math.floor(u.base * Math.pow(u.mult, l) * L().cost);
 const fmt = n => Math.floor(n).toLocaleString('ko-KR');
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -299,26 +320,30 @@ const weapon = () => WEAPONS.find(w => w.id === cfg.weapon) || WEAPONS[0];
 
 // ---------- settings (per viewer) ----------
 const CFG_KEY = 'beopjeon-settings-v2';
-const cfg = { muted: false, weapon: 'fist', bestGpa: null };
+const cfg = { muted: false, weapon: 'fist', level: 'lecture', best: {} };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) {}
+if (!cfg.best || typeof cfg.best !== 'object') cfg.best = {};
+if (typeof cfg.bestGpa === 'number' && cfg.best.lecture == null) cfg.best.lecture = cfg.bestGpa;
+delete cfg.bestGpa;
 function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
 
 // ---------- game state ----------
 const G = {};
 function resetG() {
   Object.assign(G, {
-    mode: 'title', elapsed: 0, pages: 0, power: 0, auto: 0, crit: 0, idx: 0, hp: BOOKS[0].hp,
+    mode: 'title', elapsed: 0, pages: 0, power: 0, auto: 0, crit: 0, idx: 0, hp: maxHpOf(0),
     cleared: 0, caught: 0, quizOK: 0, quizNG: 0, best: 0, feverUntil: -1, slowUntil: -1,
     nextQuiz: 28, deck: shuffle(QUIZ.slice()), reason: '',
   });
 }
 function progress() {
   if (G.cleared >= BOOKS.length) return 1;
-  return Math.min(1, (G.cleared + (1 - G.hp / BOOKS[G.idx].hp)) / BOOKS.length);
+  const cur = G.idx < G.cleared ? 0 : 1 - G.hp / maxHpOf(G.idx);
+  return Math.min(1, (G.cleared + cur) / BOOKS.length);
 }
 function gpa() {
-  if (G.caught >= MAX_CAUGHT) return 0;
-  const v = 4.5 * progress() - 0.5 * G.caught + 0.1 * G.quizOK - 0.15 * G.quizNG;
+  if (G.caught >= L().maxCaught) return 0;
+  const v = 4.5 * progress() - L().pen * G.caught + 0.1 * G.quizOK - 0.15 * G.quizNG;
   return Math.max(0, Math.min(4.5, v));
 }
 function letter(v) {
@@ -382,16 +407,17 @@ function renderUI(force) {
   const b = BOOKS[Math.min(G.idx, BOOKS.length - 1)];
   $('bname').textContent = b.name;
   $('bvol').textContent = b.boss ? '최종권 · 합본' : `제${G.idx + 1}권 / ${BOOKS.length}권`;
+  $('bvol').textContent += ` · ${L().name}`;
   const rem = Math.max(0, TOTAL - G.elapsed);
   $('clock').textContent = `${Math.floor(rem / 60)}:${String(Math.floor(rem % 60)).padStart(2, '0')}`;
   $('clockbox').classList.toggle('low', rem < 30 && G.mode !== 'title');
-  $('hpfill').style.width = (Math.max(0, G.hp) / b.hp * 100) + '%';
+  $('hpfill').style.width = (Math.max(0, G.hp) / maxHpOf(Math.min(G.idx, BOOKS.length - 1)) * 100) + '%';
   $('hptext').textContent = fmt(Math.max(0, G.hp)) + '쪽';
   $('hptotal').textContent = `전체 진도 ${Math.round(progress() * 100)}%`;
   const v = gpa();
   $('grade').textContent = letter(v);
   $('gpa').textContent = v.toFixed(2);
-  $('caught').textContent = '●'.repeat(G.caught) + '○'.repeat(Math.max(0, MAX_CAUGHT - G.caught));
+  $('caught').textContent = '●'.repeat(G.caught) + '○'.repeat(Math.max(0, L().maxCaught - G.caught));
   $('ox').textContent = `${G.quizOK} / ${G.quizOK + G.quizNG}`;
   $('pages').textContent = fmt(G.pages);
   UPS.forEach(u => {
@@ -453,6 +479,7 @@ function sfxBuy() { tone(660, 990, 0.09, 0.2, 'triangle'); }
 function sfxCough() { noise(0.11, 'bandpass', 520, 0.55, 1.5); setTimeout(() => noise(0.13, 'bandpass', 460, 0.5, 1.5), 170); }
 function sfxTurn() { noise(0.18, 'lowpass', 900, 0.2); }
 function sfxBuzz() { tone(240, 120, 0.45, 0.25, 'square'); tone(180, 90, 0.45, 0.2, 'sawtooth'); }
+function sfxStep() { tone(95, 55, 0.06, 0.16); noise(0.04, 'lowpass', 320, 0.18); }
 function sfxChalk() { noise(0.035, 'highpass', 3800, 0.045); }
 function sfxDing() { tone(880, 880, 0.14, 0.2, 'triangle'); tone(1320, 1320, 0.2, 0.2, 'triangle', 0.1); }
 function sfxFever() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.16, 0.22, 'triangle', i * 0.07)); }
@@ -515,35 +542,46 @@ function splitPoly(P, a, b) {
 }
 
 // ---------- professor ----------
-const prof = { state: 'back', t: 0, dur: 5, fake: false, caughtThis: false, say: '', sayT: 0, angry: 0, write: 0, chalkT: 0 };
+const prof = { state: 'back', t: 0, dur: 5, fake: false, caughtThis: false, say: '', sayT: 0, angry: 0, write: 0, chalkT: 0, x: 0.76, dir: 1, tx: 0.5 };
 function profSet(s, d) { prof.state = s; prof.t = 0; prof.dur = d; }
 const diff = () => Math.min(1, G.elapsed / TOTAL);
-const nextBack = () => rand(3.2, 7.5) * (1 - 0.4 * diff());
+const nextBack = () => rand(L().back[0], L().back[1]) * (1 - 0.4 * diff());
 function say(text, dur) { prof.say = text; prof.sayT = dur; }
 function watching() { return prof.state === 'look' || (prof.state === 'turn' && prof.t > prof.dur * 0.5); }
+function placeProf() {
+  if (isExam()) { prof.x = 0.5; prof.tx = rand(0.15, 0.85); prof.dir = prof.tx > prof.x ? 1 : -1; }
+  else { prof.x = 0.76; prof.dir = 1; }
+}
 function profUpdate(dt) {
   if (prof.sayT > 0) prof.sayT -= dt;
   prof.angry = Math.max(0, prof.angry - dt);
   if (G.mode !== 'play') { if (G.mode === 'title') prof.write += dt; return; }
-  const frozen = G.elapsed < G.feverUntil;
+  const lv = L(), frozen = G.elapsed < G.feverUntil;
   prof.t += dt;
   if (prof.state === 'back') {
     prof.write += dt;
     prof.chalkT -= dt;
-    if (prof.chalkT <= 0) { sfxChalk(); prof.chalkT = rand(0.14, 0.32); }
+    if (lv.exam) {
+      prof.x += prof.dir * lv.speed * dt / Math.max(W, 1);
+      if ((prof.dir > 0 && prof.x >= prof.tx) || (prof.dir < 0 && prof.x <= prof.tx)) {
+        prof.tx = rand(0.12, 0.88); prof.dir = prof.tx > prof.x ? 1 : -1;
+      }
+      if (prof.chalkT <= 0) { sfxStep(); prof.chalkT = 0.42; }
+    } else if (prof.chalkT <= 0) { sfxChalk(); prof.chalkT = rand(0.14, 0.32); }
     if (frozen) { prof.t = Math.min(prof.t, prof.dur - 0.5); return; }
     if (prof.t >= prof.dur) {
-      prof.fake = Math.random() < 0.22;
-      profSet('warn', 0.9 - 0.35 * diff());
-      sfxCough(); say(prof.fake ? '콜록콜록…' : '에헴…', 0.9);
+      prof.fake = Math.random() < lv.fake;
+      profSet('warn', lv.warn[0] - (lv.warn[0] - lv.warn[1]) * diff());
+      if (lv.exam) say('흠…', 0.9);
+      else { sfxCough(); say(prof.fake ? '콜록콜록…' : '에헴…', 0.9); }
     }
   } else if (prof.state === 'warn') {
     if (prof.t >= prof.dur) {
-      if (prof.fake) profSet('back', nextBack());
+      if (prof.fake) { profSet('back', nextBack()); if (lv.exam) say('(시계를 본다)', 0.8); }
       else { profSet('turn', 0.22); prof.caughtThis = false; sfxTurn(); }
     }
   } else if (prof.state === 'turn') {
-    if (prof.t >= prof.dur) profSet('look', rand(1.3, 2.6));
+    if (prof.t >= prof.dur) profSet('look', rand(lv.look[0], lv.look[1]));
   } else if (prof.state === 'look') {
     if (prof.t >= prof.dur) { profSet('turnback', 0.22); sfxTurn(); }
   } else if (prof.state === 'turnback') {
@@ -555,10 +593,10 @@ function checkCaught() {
   if (!watching() || prof.caughtThis) return;
   prof.caughtThis = true; G.caught++; prof.angry = 2.4;
   if (prof.state === 'look') prof.dur += 1.0;
-  say(pick(CAUGHT_LINES), 2.2);
+  say(pick(isExam() ? EXAM_CAUGHT : CAUGHT_LINES), 2.2);
   sfxBuzz(); shake = 18; redFlash = 1; combo = 0;
-  float(W / 2, TB() + 40, G.caught >= MAX_CAUGHT ? '퇴실 조치!' : `적발 ${G.caught}/${MAX_CAUGHT} · 학점 -0.5`, 22, '#ff7a5c', 'ui');
-  if (G.caught >= MAX_CAUGHT) endGame('caught');
+  float(W / 2, TB() + 40, G.caught >= L().maxCaught ? '퇴실 조치!' : `적발 ${G.caught}/${L().maxCaught} · 학점 -${L().pen}`, 22, '#ff7a5c', 'ui');
+  if (G.caught >= L().maxCaught) endGame('caught');
 }
 
 // ---------- effects ----------
@@ -700,13 +738,13 @@ function cutChunk(e, x) {
   });
   sfxTear();
   shake = Math.max(shake, 12);
-  const dmg = Math.max(clickBase(G.power) * 3, Math.round(BOOKS[G.idx].hp * da * 0.25));
+  const dmg = Math.max(clickBase(G.power) * 3, Math.round(maxHpOf(G.idx) * da * 0.25));
   float(sx, sy - 40, '싹둑! 조각 분리', 30, '#ffd36b', 'crit');
   damage(dmg, sx, sy, false, true, { mode: 'drag', id: 'chunk' });
   spawnPages(sx, sy, 26, 1.3, true);
 }
 function damage(dmg, hx, hy, crit, manual, w) {
-  const b = BOOKS[G.idx], mh = b.hp;
+  const b = BOOKS[G.idx], mh = maxHpOf(G.idx);
   const cutting = w && w.mode === 'drag';
   const real = Math.min(dmg, G.hp);
   G.hp -= real; G.pages += real;
@@ -733,7 +771,7 @@ function damage(dmg, hx, hy, crit, manual, w) {
 }
 function destroyBook() {
   const b = BOOKS[G.idx], r = bookRect();
-  const bonus = Math.round(b.hp * 0.5);
+  const bonus = Math.round(maxHpOf(G.idx) * 0.5);
   G.pages += bonus; G.cleared++;
   drag = null;
   transition = { t: 0 };
@@ -747,7 +785,7 @@ function nextBook() {
   transition = null; stamp = null;
   if (G.cleared >= BOOKS.length) { endGame('clear'); return; }
   G.idx++;
-  G.hp = BOOKS[G.idx].hp;
+  G.hp = maxHpOf(G.idx);
   newBook();
   if (BOOKS[G.idx].boss) float(W / 2, TB() + 30, '최종 보스: 기본6법 합본', 22, '#e8463a', 'ui');
   renderUI(true);
@@ -760,17 +798,17 @@ function maybeQuiz() {
 }
 function openQuiz() {
   if (!G.deck.length) G.deck = shuffle(QUIZ.slice());
-  quiz = { q: G.deck.pop(), left: 10, done: false };
+  quiz = { q: G.deck.pop(), left: L().quizT, done: false };
   G.mode = 'quiz'; drag = null;
   sfxDing();
   showOverlay(`<div class="card" role="dialog" aria-label="판례 OX 퀴즈">
-    <div class="eyebrow">최신 판례 OX · 10초</div>
+    <div class="eyebrow">${isExam() ? '시험지 OX 문항' : '교수님 돌발 질문'} · 최신 판례 · ${L().quizT}초</div>
     <div class="qtimer"><div id="qbar"></div></div>
     <p class="qtext">${quiz.q.q}</p>
     <div class="qsrc">${quiz.q.src}</div>
     <div class="ox" id="oxbtns"><button type="button" data-act="O" data-focus>O</button><button type="button" data-act="X">X</button></div>
     <div id="qres" hidden></div>
-    <p class="small">맞히면 5초 피버 타임(전부 치명타, 교수님은 판서에 집중) · 틀리면 5초 손 저림(공격력 절반) · 키보드 O / X</p>
+    <p class="small">맞히면 5초 피버 타임(전부 치명타, ${isExam() ? '감독관은 딴짓' : '교수님은 판서에 집중'}) · 틀리면 5초 손 저림(공격력 절반) · 키보드 O / X</p>
   </div>`);
 }
 function answerQuiz(ans) {
@@ -806,25 +844,33 @@ function hideOverlay() { ov.hidden = true; ov.innerHTML = ''; try { cv.focus({ p
 ov.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
+  if (act === 'lv') { cfg.level = a.dataset.lv; saveCfg(); resetG(); newBook(); placeProf(); profSet('back', 99); renderUI(true); showTitle(); const f = ov.querySelector(`[data-lv="${cfg.level}"]`); if (f) f.focus({ preventScroll: true }); return; }
   if (act === 'start') startGame();
   else if (act === 'O') answerQuiz(true);
   else if (act === 'X') answerQuiz(false);
 });
 function showTitle() {
-  const best = cfg.bestGpa != null ? `<p class="small">내 최고 학점: ${letter(cfg.bestGpa)} (${cfg.bestGpa.toFixed(2)} / 4.5)</p>` : '';
+  const lv = L(), w = who();
+  const lvBtns = LEVELS.map(l => `<button type="button" class="lv" data-act="lv" data-lv="${l.id}" aria-pressed="${l.id === lv.id}">${l.name}<small>${l.tag}${cfg.best[l.id] != null ? ` · 최고 ${letter(cfg.best[l.id])}` : ''}</small></button>`).join('');
+  const intro = lv.exam
+    ? `${lv.name} 시간입니다. 감독관이 시험장 앞을 돌아다니는 동안 몰래 기본6법을 전부 부수세요.`
+    : '교수님이 칠판에 판서하는 동안 몰래 기본6법을 전부 부수세요.';
+  const tell = lv.exam
+    ? '발소리가 멈추고 「!」가 뜨면 곧 돌아봅니다. 시계만 보고 다시 걸을 때도 있습니다.'
+    : '머리 옆에 「!」가 뜨면 곧 돌아봅니다. 「콜록콜록」은 기침만 하는 겁니다.';
   showOverlay(`<div class="card">
-    <div class="eyebrow">법학전문대학원 · 기본6법 강의 · 제한 시간 5분</div>
+    <div class="eyebrow">법학전문대학원 · 기본6법 · 제한 시간 5분</div>
     <h2>법전 부수기</h2>
-    <p>교수님이 칠판에 판서하는 동안 몰래 기본6법을 전부 부수세요. 안 걸리고 많이 부술수록 학점이 높습니다.</p>
+    <div class="lvs" role="group" aria-label="난이도">${lvBtns}</div>
+    <p>${intro} 안 걸리고 많이 부술수록 학점이 높습니다.</p>
     <ol>
-      <li>교수님이 뒤돌아보면 바로 손을 떼세요. 4번 걸리면 퇴실입니다.</li>
-      <li>머리 위에 「!」가 뜨면 곧 돌아봅니다. 가끔은 기침만 합니다.</li>
-      <li>판례 OX는 10초 안에. 맞히면 5초 피버, 틀리면 5초 손 저림.</li>
-      <li>주먹·판사봉으로 치면 법전이 점점 구겨집니다.</li>
-      <li>칼·가위로 책 바깥에서 반대편 바깥까지 그으면 조각이 잘려 떨어집니다.</li>
+      <li>${w}이 돌아볼 때 공격하면 적발됩니다. ${lv.maxCaught}번 걸리면 퇴실, 1번에 학점 −${lv.pen}.</li>
+      <li>${tell}</li>
+      <li>판례 OX는 ${lv.quizT}초 안에. 맞히면 5초 피버, 틀리면 5초 손 저림.</li>
+      <li>주먹·판사봉으로 치면 법전이 점점 구겨집니다. 칼·가위로 책 바깥에서 반대편 바깥까지 그으면 조각이 잘려 떨어집니다.</li>
+      ${lv.hp > 1 ? `<li>법전이 ${Math.round((lv.hp - 1) * 100)}% 더 두껍고 업그레이드가 ${Math.round((lv.cost - 1) * 100)}% 비쌉니다.</li>` : ''}
     </ol>
-    ${best}
-    <button class="btn" type="button" data-act="start" data-focus>강의실 입장</button>
+    <button class="btn" type="button" data-act="start" data-focus>${lv.exam ? '시험장 입장' : '강의실 입장'}</button>
   </div>`);
 }
 function startGame() {
@@ -832,10 +878,10 @@ function startGame() {
   resetG();
   newBook();
   parts.length = 0; floats.length = 0; chunks.length = 0; transition = null; stamp = null; combo = 0; lastHit = 0;
-  profSet('back', 4.5); prof.angry = 0; prof.sayT = 0;
+  profSet('back', 4.5); prof.angry = 0; prof.sayT = 0; placeProf();
   G.mode = 'play';
   hideOverlay();
-  say('자, 오늘은 헌법부터 시작하지.', 2.2);
+  say(isExam() ? '시험 시작합니다. 휴대전화 꺼 주세요.' : '자, 오늘은 헌법부터 시작하지.', 2.2);
   renderUI(true);
 }
 function endGame(reason) {
@@ -843,34 +889,39 @@ function endGame(reason) {
   if (quiz) { quiz = null; }
   G.mode = 'over'; G.reason = reason; drag = null;
   const v = gpa();
-  if (cfg.bestGpa == null || v > cfg.bestGpa) { cfg.bestGpa = v; saveCfg(); }
-  if (reason === 'caught') say('당장 나가게!', 3);
+  const k = L().id;
+  if (cfg.best[k] == null || v > cfg.best[k]) { cfg.best[k] = v; saveCfg(); }
+  if (reason === 'caught') say(isExam() ? '퇴실 조치합니다.' : '당장 나가게!', 3);
   setTimeout(showResult, reason === 'time' ? 300 : 1100);
   renderUI(true);
 }
 function showResult() {
   if (G.mode !== 'over') return;
-  const v = gpa(), L = letter(v);
+  const v = gpa(), LG = letter(v);
   const head = G.reason === 'clear' ? `기본6법을 모두 파기했습니다. 남은 시간 ${Math.floor((TOTAL - G.elapsed) / 60)}분 ${Math.floor((TOTAL - G.elapsed) % 60)}초.`
-    : G.reason === 'caught' ? '교수님께 4번 걸려 퇴실당했습니다.' : '수업 종료 종이 울렸습니다.';
+    : G.reason === 'caught' ? (isExam() ? `부정행위로 ${G.caught}번 적발되어 퇴실당했습니다.` : `교수님께 ${G.caught}번 걸려 퇴실당했습니다.`) : (isExam() ? '시험 종료. 펜 내려놓으세요.' : '수업 종료 종이 울렸습니다.');
   const rows = BOOKS.map((b, i) => {
-    const st = i < G.cleared ? '<span class="done">파기</span>' : i === G.idx ? `${Math.round((1 - G.hp / b.hp) * 100)}%` : '미착수';
+    const st = i < G.cleared ? '<span class="done">파기</span>' : i === G.idx ? `${Math.round((1 - G.hp / maxHpOf(i)) * 100)}%` : '미착수';
     return `<tr><td>${b.name}</td><td>${st}</td></tr>`;
   }).join('');
-  const C = {
+  const C = isExam() ? {
+    'A+': '감독 10년 차인데 이런 수험생은 처음 봅니다.', 'A0': '들키지 않은 게 신기하네요.',
+    'B+': '조금만 더 조심했으면 완벽했겠네요.', 'B0': '무난했습니다.', 'C+': '법전이 아직 쓸 만하네요.',
+    'C0': '시험 중에 뭘 하신 거예요?', 'D+': '다음 시험엔 집중하세요.', 'D0': '답안지는 제출하셨죠?', 'F': '부정행위로 처리됩니다.',
+  } : {
     'A+': '완벽하군. 다음 학기엔 법전을 새로 사 오게.', 'A0': '훌륭해. 다만 법전 값은 자네가 내게.',
     'B+': '나쁘지 않아. 손이 조금 느렸어.', 'B0': '출석은 성실했군.', 'C+': '법전이 아직 쓸 만하군.',
     'C0': '수업 시간에 뭘 한 건가?', 'D+': '자네, 법전이랑 화해했나?', 'D0': '다음 학기에 다시 보지.', 'F': '재수강하게.',
   };
   showOverlay(`<div class="card report" role="dialog" aria-label="성적 통지서">
-    <div class="eyebrow">성적 통지서 · 기본6법 강의</div>
+    <div class="eyebrow">성적 통지서 · 기본6법 · ${L().name}</div>
     <p>${head}</p>
     <table>${rows}
-      <tr><td>교수님께 적발</td><td>${G.caught}회 (−${(G.caught * 0.5).toFixed(1)})</td></tr>
+      <tr><td>${who()}에게 적발</td><td>${G.caught}회 (−${(G.caught * L().pen).toFixed(1)})</td></tr>
       <tr><td>판례 OX</td><td>정답 ${G.quizOK} · 오답 ${G.quizNG}</td></tr>
       <tr><td>최고 콤보</td><td>${G.best}</td></tr>
     </table>
-    <div class="gradebox"><div class="biggrade">${L}</div><div><p><b>${v.toFixed(2)} / 4.5</b></p><p>“${C[L]}”</p></div></div>
+    <div class="gradebox"><div class="biggrade">${LG}</div><div><p><b>${v.toFixed(2)} / 4.5</b></p><p>“${C[LG]}”</p></div></div>
     <button class="btn" type="button" data-act="start" data-focus>재수강하기</button>
   </div>`);
 }
@@ -960,8 +1011,9 @@ function drawRoom(t) {
   for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.ellipse(bx + bw * ((i * 0.37) % 1), by + bh * ((i * 0.53) % 1), 60, 14, 0.2, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = '#5a3e26'; ctx.fillRect(bx - 5, by + bh + 4, bw + 10, 5);
   // chalk lecture, written out as the professor writes
-  const lines = BOOKS[Math.min(G.idx, BOOKS.length - 1)].board;
-  let budget = Math.floor(prof.write * 6);
+  const bk = BOOKS[Math.min(G.idx, BOOKS.length - 1)], lv = L();
+  const lines = !lv.exam ? bk.board : [lv.id === 'bar' ? '제16회 변호사시험' : `2026학년도 2학기 ${lv.name}`, `현재 과목: ${bk.name}`, '부정행위 적발 시 시험 무효'];
+  let budget = lv.exam ? 999 : Math.floor(prof.write * 6);
   const fs = Math.max(14, Math.min(24, bh / 3.9));
   ctx.font = `${fs}px "Nanum Pen Script", cursive`;
   ctx.fillStyle = 'rgba(240,240,228,0.9)'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -974,13 +1026,14 @@ function drawRoom(t) {
   ctx.fillStyle = '#241b15'; ctx.fillRect(0, tb - 6, W, 6);
 }
 function drawProf(t) {
-  const tb = TB(), u = tb / 165, x = W * 0.76, base = tb - 2;
+  const tb = TB(), u = tb / 165, x = W * prof.x, base = tb - 2;
   let view = 'back', sx = 1;
   if (prof.state === 'turn') { const p = prof.t / prof.dur; sx = Math.abs(Math.cos(p * Math.PI)); view = p < 0.5 ? 'back' : 'front'; }
   else if (prof.state === 'turnback') { const p = prof.t / prof.dur; sx = Math.abs(Math.cos(p * Math.PI)); view = p < 0.5 ? 'front' : 'back'; }
   else if (prof.state === 'look') view = 'front';
   if (G.mode === 'over' && G.reason === 'caught') view = 'front';
   sx = Math.max(0.1, sx);
+  if (isExam()) drawProctor(x, base, u, view, sx, t); else {
   const skin = '#e6c2a2', suit = '#3d4350', hair = '#cfccc4';
   ctx.save();
   ctx.translate(x, base); ctx.scale(sx * u, u);
@@ -1044,10 +1097,12 @@ function drawProf(t) {
   ctx.fillStyle = '#5b3d25';
   ctx.beginPath(); ctx.moveTo(x - 50 * u, base - 42 * u); ctx.lineTo(x + 50 * u, base - 42 * u); ctx.lineTo(x + 44 * u, base + 2); ctx.lineTo(x - 44 * u, base + 2); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#7a5434'; ctx.fillRect(x - 54 * u, base - 46 * u, 108 * u, 6 * u);
+  }
+  const onLeft = x > W * 0.45;
   // warning mark
   if (prof.state === 'warn' && G.mode === 'play') {
     const p = 1 + Math.sin(t * 30) * 0.08;
-    ctx.save(); ctx.translate(x - 34 * u, Math.max(18, base - 146 * u)); ctx.scale(p * 1.15, p * 1.15);
+    ctx.save(); ctx.translate(x + (onLeft ? -34 : 34) * u, Math.max(18, base - 146 * u)); ctx.scale(p * 1.15, p * 1.15);
     ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2a1f18'; ctx.font = '400 20px "Black Han Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('!', 0, 1);
@@ -1057,14 +1112,82 @@ function drawProf(t) {
   if (prof.sayT > 0 && prof.say) {
     ctx.font = '600 13px "IBM Plex Sans KR", sans-serif';
     const tw = Math.min(ctx.measureText(prof.say).width, x - 50);
-    const bx = Math.max(8, x - 34 * u - tw - 46), by = Math.max(6, base - 150 * u);
+    const bx = onLeft ? Math.max(8, x - 34 * u - tw - 46) : Math.min(W - tw - 28, x + 34 * u + 26), by = Math.max(6, base - 150 * u);
     ctx.globalAlpha = Math.min(1, prof.sayT * 3);
     ctx.fillStyle = '#f7f1e3'; roundRect(bx, by, tw + 20, 28, 8); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(bx + tw + 14, by + 10); ctx.lineTo(bx + tw + 30, by + 16); ctx.lineTo(bx + tw + 14, by + 20); ctx.fill();
+    ctx.beginPath();
+    if (onLeft) { ctx.moveTo(bx + tw + 14, by + 10); ctx.lineTo(bx + tw + 30, by + 16); ctx.lineTo(bx + tw + 14, by + 20); }
+    else { ctx.moveTo(bx + 6, by + 10); ctx.lineTo(bx - 10, by + 16); ctx.lineTo(bx + 6, by + 20); }
+    ctx.fill();
     ctx.fillStyle = '#2a1f18'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(prof.say, bx + 10, by + 14.5, tw);
     ctx.globalAlpha = 1;
   }
+}
+function drawProctor(x, base, u, view, sx, t) {
+  const skin = '#e8c4a0', suit = '#2e3a4d', suitD = '#232d3c', pants = '#1f232b', hair = '#1c1a18', band = '#f0c83a';
+  const walking = prof.state === 'back' && G.mode === 'play';
+  const ph = walking ? t * 9 : 0;
+  const mad = prof.angry > 0 || (G.mode === 'over' && G.reason === 'caught');
+  ctx.save();
+  ctx.translate(x, base);
+  ctx.lineCap = 'round';
+  if (view === 'back') {
+    // side profile, facing the way they walk
+    ctx.scale(prof.dir * sx * u, u);
+    ctx.strokeStyle = pants; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(-Math.sin(ph) * 12, -3); ctx.stroke();
+    ctx.strokeStyle = suitD; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(0, -100); ctx.lineTo(Math.sin(ph) * 12 - 2, -64); ctx.stroke();
+    ctx.fillStyle = suit; roundRect(-14, -112, 28, 74, 8); ctx.fill();
+    ctx.strokeStyle = pants; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(Math.sin(ph) * 12, -3); ctx.stroke();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.ellipse(Math.sin(ph) * 12 + 4, -1, 7, 3, 0, 0, Math.PI * 2); ctx.ellipse(-Math.sin(ph) * 12 + 4, -1, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a6a43'; ctx.fillRect(14, -88, 6, 24);
+    ctx.fillStyle = '#f4f1e8'; ctx.fillRect(15, -86, 4, 20);
+    ctx.strokeStyle = suit; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(2, -102); ctx.lineTo(15, -78); ctx.stroke();
+    ctx.strokeStyle = band; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(4, -97); ctx.lineTo(7, -91); ctx.stroke();
+    ctx.fillStyle = skin; ctx.fillRect(-4, -120, 8, 10);
+    ctx.beginPath(); ctx.arc(2, -128, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(15, -131); ctx.lineTo(20, -125); ctx.lineTo(15, -123); ctx.fill();
+    ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(1, -130, 14.5, Math.PI * 0.8, Math.PI * 1.9); ctx.fill();
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(10, -129, 1.7, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.scale(sx * u, u);
+    ctx.strokeStyle = pants; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(-7, -42); ctx.lineTo(-8, -3); ctx.moveTo(7, -42); ctx.lineTo(8, -3); ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(-9, -1, 6, 3, 0, 0, Math.PI * 2); ctx.ellipse(9, -1, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = suit; roundRect(-18, -112, 36, 74, 9); ctx.fill();
+    ctx.fillStyle = '#f2f2ee'; ctx.beginPath(); ctx.moveTo(-8, -112); ctx.lineTo(8, -112); ctx.lineTo(0, -92); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3a3f47'; ctx.beginPath(); ctx.moveTo(-2.5, -111); ctx.lineTo(2.5, -111); ctx.lineTo(3.5, -94); ctx.lineTo(0, -89); ctx.lineTo(-3.5, -94); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = suit; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(-17, -104); ctx.lineTo(-22, -66); ctx.stroke();
+    ctx.beginPath();
+    if (mad) { ctx.moveTo(17, -104); ctx.lineTo(30, -126); } else { ctx.moveTo(17, -104); ctx.lineTo(22, -66); }
+    ctx.stroke();
+    ctx.strokeStyle = band; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(-18, -99); ctx.lineTo(-19, -91); ctx.stroke();
+    ctx.fillStyle = '#8a6a43'; ctx.fillRect(-30, -72, 14, 18);
+    ctx.fillStyle = '#f4f1e8'; ctx.fillRect(-28, -70, 10, 14);
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.arc(mad ? 31 : 22, mad ? -129 : -63, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-4, -120, 8, 10);
+    ctx.beginPath(); ctx.arc(0, -128, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(0, -131, 14.5, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+    ctx.fillRect(-14.5, -133, 4, 9); ctx.fillRect(10.5, -133, 4, 9);
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(-5, -128, 1.8, 0, Math.PI * 2); ctx.arc(5, -128, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (mad) { ctx.moveTo(-10, -136); ctx.lineTo(-2, -132); ctx.moveTo(10, -136); ctx.lineTo(2, -132); }
+    else { ctx.moveTo(-9, -134); ctx.lineTo(-2, -134); ctx.moveTo(9, -134); ctx.lineTo(2, -134); }
+    ctx.stroke();
+    ctx.fillStyle = '#4a1a14';
+    if (mad) { ctx.beginPath(); ctx.ellipse(0, -119, 3.5, 3, 0, 0, Math.PI * 2); ctx.fill(); } else ctx.fillRect(-3.5, -120, 7, 1.5);
+  }
+  ctx.restore();
 }
 function drawDesk() {
   const tb = TB();
@@ -1364,7 +1487,7 @@ function drawHud(t) {
   if (G.elapsed < G.feverUntil && G.mode === 'play') {
     ctx.font = '400 22px "Black Han Sans", sans-serif'; ctx.fillStyle = '#ffd36b';
     ctx.fillText(`피버 ${(G.feverUntil - G.elapsed).toFixed(1)}초`, W - 12, tb + 10);
-    ctx.font = '600 11px "IBM Plex Sans KR", sans-serif'; ctx.fillText('전부 치명타 · 교수님 판서 집중', W - 12, tb + 38);
+    ctx.font = '600 11px "IBM Plex Sans KR", sans-serif'; ctx.fillText(isExam() ? '전부 치명타 · 감독관 딴짓 중' : '전부 치명타 · 교수님 판서 집중', W - 12, tb + 38);
   } else if (G.elapsed < G.slowUntil && G.mode === 'play') {
     ctx.font = '400 20px "Black Han Sans", sans-serif'; ctx.fillStyle = '#9fc3ff';
     ctx.fillText(`손 저림 ${(G.slowUntil - G.elapsed).toFixed(1)}초`, W - 12, tb + 10);
@@ -1376,11 +1499,12 @@ function drawHud(t) {
     ctx.textAlign = 'center';
     ctx.font = '400 20px "Black Han Sans", sans-serif';
     ctx.lineWidth = 5; ctx.strokeStyle = '#1a0806';
-    ctx.strokeText('교수님이 보고 있다 · 손 떼!', W / 2, H - 34);
-    ctx.fillStyle = '#ff7a5c'; ctx.fillText('교수님이 보고 있다 · 손 떼!', W / 2, H - 34);
+    const msg = `${who()}이 보고 있다 · 손 떼!`;
+    ctx.strokeText(msg, W / 2, H - 34);
+    ctx.fillStyle = '#ff7a5c'; ctx.fillText(msg, W / 2, H - 34);
   } else if (G.mode === 'play' && prof.state === 'warn') {
     ctx.textAlign = 'center'; ctx.font = '600 13px "IBM Plex Sans KR", sans-serif';
-    ctx.fillStyle = '#ffd36b'; ctx.fillText('교수님이 돌아볼 것 같다…', W / 2, H - 28);
+    ctx.fillStyle = '#ffd36b'; ctx.fillText(isExam() ? '감독관이 멈춰 섰다…' : '교수님이 돌아볼 것 같다…', W / 2, H - 28);
   }
 }
 
@@ -1396,7 +1520,7 @@ function frame(now) {
   profUpdate(dt);
   if (G.mode === 'quiz' && quiz && !quiz.done) {
     quiz.left -= dt;
-    const bar = $('qbar'); if (bar) bar.style.width = Math.max(0, quiz.left / 10 * 100) + '%';
+    const bar = $('qbar'); if (bar) bar.style.width = Math.max(0, quiz.left / L().quizT * 100) + '%';
     if (quiz.left <= 0) answerQuiz(null);
   }
   maybeQuiz();
@@ -1465,6 +1589,7 @@ function frame(now) {
 
 resetG();
 newBook();
+placeProf();
 syncMute();
 setWeapon(cfg.weapon, false);
 renderUI(true);
