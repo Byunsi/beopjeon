@@ -340,7 +340,7 @@ const weapon = () => WEAPONS.find(w => w.id === cfg.weapon) || WEAPONS[0];
 
 // ---------- settings (per viewer) ----------
 // ---------- leaderboard (Supabase; filled in after the project exists) ----------
-const LB = { url: '', key: '' };
+const LB = { url: 'https://hywmpijahldsbnmtkotf.supabase.co', key: 'sb_publishable_JR9hM3c2SsoAUUC4O4PE0Q_jrzhk-or' };
 const lbOn = () => !!(LB.url && LB.key) && !window.claude;
 function lbHeaders(extra) {
   const h = Object.assign({ apikey: LB.key }, extra || {});
