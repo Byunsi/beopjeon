@@ -1,0 +1,1476 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}</style>
+<title>법전 부수기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Nanum+Pen+Script&family=Noto+Serif+KR:wght@500;700;900&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+/* Layout: one-screen game — header (clock, 조문 bar, grade chips), the classroom canvas (blackboard + professor on top, your desk below), weapon rack and upgrades at the bottom. Deliberately single dark theme: a lecture hall seen from the back row. */
+:root {
+  --desk: #1a1411;
+  --desk-2: #2b2019;
+  --lamp: #f2c784;
+  --paper: #efe5cf;
+  --card-ink: #2a1f18;
+  --card-dim: #6b5a45;
+  --ink: #f4ecdc;
+  --ink-dim: #b9a991;
+  --gold: #d6aa4c;
+  --seal: #c8392b;
+  --ok: #1d6b3a;
+  --line: rgba(242, 199, 132, 0.18);
+  --f-display: "Black Han Sans", "Noto Serif KR", sans-serif;
+  --f-serif: "Noto Serif KR", "Nanum Myeongjo", serif;
+  --f-ui: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--f-ui);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  max-width: 820px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+header { display: grid; gap: 7px; }
+.toprow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.bookname { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.bookname h1 {
+  font-family: var(--f-display); font-weight: 400;
+  font-size: clamp(1.5rem, 5vw, 2.1rem); line-height: 1; margin: 0;
+  color: var(--lamp); letter-spacing: 0.02em;
+}
+.bookname .vol { font-size: 0.78rem; color: var(--ink-dim); letter-spacing: 0.06em; white-space: nowrap; }
+.clock { text-align: right; line-height: 1.05; }
+.clock small { display: block; font-size: 0.68rem; color: var(--ink-dim); letter-spacing: 0.08em; }
+.clock b { font-family: var(--f-serif); font-weight: 900; font-size: 1.55rem; font-variant-numeric: tabular-nums; }
+.clock.low b { color: #ff7a5c; }
+.hp { display: grid; gap: 3px; }
+.hpbar { height: 10px; background: #0e0b09; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.hpfill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--seal), #e0663a); transition: width 0.12s ease-out; }
+.hplabel { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.hplabel b { color: var(--ink); font-weight: 600; }
+.stats { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.chip {
+  font-size: 0.74rem; color: var(--ink-dim);
+  border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.chip b { color: var(--ink); font-weight: 600; }
+.chip.grade b { font-family: var(--f-display); font-weight: 400; color: var(--lamp); font-size: 0.95rem; }
+.chip.caught b { color: #ff8a6a; letter-spacing: 0.08em; }
+.stats .sp { flex: 1; }
+.iconbtn {
+  font: 600 0.72rem var(--f-ui); color: var(--ink-dim);
+  background: transparent; border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 8px; cursor: pointer;
+}
+.iconbtn:hover { color: var(--ink); border-color: var(--ink-dim); }
+
+.stage { position: relative; min-height: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
+@media (hover: hover) and (pointer: fine) { canvas { cursor: none; } }
+canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
+
+.ov {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  padding: 12px; background: rgba(10, 7, 5, 0.6); overflow: auto;
+}
+.card {
+  width: 100%; max-width: 440px; box-sizing: border-box;
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(transparent 0 25px, rgba(60, 90, 140, 0.13) 25px 26px);
+  color: var(--card-ink); border-radius: 6px;
+  padding: 18px 18px 16px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  display: grid; gap: 8px;
+}
+.card h2 { font-family: var(--f-display); font-weight: 400; font-size: 1.9rem; line-height: 1.1; margin: 0; text-wrap: balance; }
+.eyebrow { font: 600 0.7rem var(--f-ui); letter-spacing: 0.12em; color: var(--seal); }
+.card p, .card li { font-family: var(--f-serif); font-size: 0.86rem; line-height: 1.6; margin: 0; }
+.card ol { padding-left: 1.2em; margin: 0; display: grid; gap: 3px; }
+.card .small { font: 400 0.72rem var(--f-ui); color: var(--card-dim); }
+.btn {
+  font: 600 1rem var(--f-ui); background: var(--card-ink); color: var(--paper);
+  border: 0; border-radius: 6px; padding: 12px 18px; cursor: pointer; width: 100%; margin-top: 4px;
+}
+.btn:hover { background: #3d2d22; }
+.btn:focus-visible, .ox button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+.qtimer { height: 6px; background: rgba(0, 0, 0, 0.12); border-radius: 3px; overflow: hidden; }
+.qtimer div { height: 100%; background: var(--seal); width: 100%; }
+.qtext { font-weight: 700; font-size: 1rem !important; }
+.qsrc { font: 500 0.74rem var(--f-ui); color: var(--card-dim); }
+.ox { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.ox button {
+  font: 400 2.6rem var(--f-display); height: 78px; border-radius: 8px;
+  border: 2px solid var(--card-ink); background: transparent; color: var(--card-ink); cursor: pointer;
+}
+.ox button:hover { background: var(--card-ink); color: var(--paper); }
+.verdict { font-family: var(--f-display); font-size: 1.5rem; }
+.verdict.ok { color: var(--ok); }
+.verdict.ng { color: var(--seal); }
+.report table { width: 100%; border-collapse: collapse; font-family: var(--f-serif); font-size: 0.86rem; }
+.report td { border-bottom: 1px solid rgba(42, 31, 24, 0.2); padding: 4px 2px; font-variant-numeric: tabular-nums; }
+.report td:last-child { text-align: right; font-weight: 700; }
+.report .done { color: var(--seal); }
+.gradebox { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+.biggrade {
+  font-family: var(--f-display); font-size: 3.6rem; line-height: 1.15; color: var(--seal);
+  border: 4px solid var(--seal); border-radius: 10px; padding: 0 12px;
+  transform: rotate(-8deg); flex: none;
+}
+.gradebox p { font-size: 0.9rem; }
+
+.bottom { display: grid; gap: 7px; }
+.weapons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.wp {
+  font: 600 0.9rem var(--f-ui); color: var(--ink-dim);
+  background: transparent; border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0;
+}
+.wp small { font-weight: 400; font-size: 0.66rem; white-space: nowrap; }
+.wp:hover { color: var(--ink); border-color: var(--ink-dim); }
+.wp:focus-visible, .up:focus-visible, .iconbtn:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.wp[aria-pressed="true"] { color: var(--card-ink); background: var(--lamp); border-color: var(--lamp); }
+.wp[aria-pressed="true"] small { color: #4a3826; }
+.shop { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.up {
+  display: grid; gap: 1px; text-align: left;
+  font-family: var(--f-ui); color: var(--ink);
+  background: var(--desk-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 9px; cursor: pointer; min-width: 0;
+}
+.up:hover:not(:disabled) { border-color: var(--gold); }
+.up:active:not(:disabled) { transform: translateY(1px); }
+.up:disabled { cursor: not-allowed; opacity: 0.5; }
+.up .nm { font-weight: 600; font-size: 0.84rem; display: flex; justify-content: space-between; gap: 6px; }
+.up .nm span { color: var(--gold); font-variant-numeric: tabular-nums; font-size: 0.75rem; }
+.up .ef { font-size: 0.7rem; color: var(--ink-dim); overflow-wrap: anywhere; }
+.up .cost { font-family: var(--f-serif); font-weight: 700; font-size: 0.82rem; color: var(--paper); font-variant-numeric: tabular-nums; }
+.up.max .cost { color: var(--gold); }
+@media (max-width: 460px) {
+  .up .nm { flex-direction: column; gap: 0; }
+  .chip { padding: 2px 7px; }
+}
+@media (max-height: 700px) { .up .ef { display: none; } .wp small { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="toprow">
+      <div class="bookname">
+        <h1 id="bname">헌법</h1>
+        <span class="vol" id="bvol">제1권 / 6권</span>
+      </div>
+      <div class="clock" id="clockbox"><small>남은 시간</small><b id="clock">5:00</b></div>
+    </div>
+    <div class="hp">
+      <div class="hpbar"><div class="hpfill" id="hpfill"></div></div>
+      <div class="hplabel"><span>남은 쪽수 <b id="hptext">0</b></span><span id="hptotal"></span></div>
+    </div>
+    <div class="stats">
+      <span class="chip grade">예상 학점 <b id="grade">F</b> <span id="gpa">0.00</span></span>
+      <span class="chip caught">적발 <b id="caught">○○○○</b></span>
+      <span class="chip">OX <b id="ox">0 / 0</b></span>
+      <span class="chip">찢은 페이지 <b id="pages">0</b></span>
+      <span class="sp"></span>
+      <button class="iconbtn" id="mute" type="button" aria-pressed="false">소리 켬</button>
+      <button class="iconbtn" id="reset" type="button">처음으로</button>
+    </div>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="cv" tabindex="0" aria-label="강의실. 교수님이 칠판을 보는 동안 법전을 부수세요."></canvas>
+    <div class="ov" id="ov" hidden></div>
+  </div>
+
+  <div class="bottom">
+    <div class="weapons" id="weapons" aria-label="무기 선택"></div>
+    <div class="shop" id="shop"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+const TOTAL = 300, MAX_CAUGHT = 4;
+const BOOKS = [
+  { name: '헌법', hanja: '大韓民國憲法', color: '#203a5e', hp: 1500,
+    board: ['과잉금지원칙 (제37조 제2항)', '① 목적의 정당성 ② 수단의 적합성', '③ 침해의 최소성 ④ 법익의 균형성'],
+    arts: ['제1조 ① 대한민국은 민주공화국이다', '제10조 인간으로서의 존엄과 가치', '제11조 모든 국민은 법 앞에 평등하다',
+      '제12조 신체의 자유', '제21조 언론·출판의 자유', '제37조 ② 기본권 제한의 한계', '제103조 법관의 독립',
+      '제107조 ② 명령·규칙 심사권', '제111조 헌법재판소의 관장사항', '제130조 헌법개정의 확정'] },
+  { name: '형법', hanja: '刑法', color: '#6a1d1c', hp: 4500,
+    board: ['정당방위 (제21조)', '자기 또는 타인의 법익에 대한', '현재의 부당한 침해 + 상당한 이유'],
+    arts: ['제13조(고의)', '제15조(사실의 착오)', '제16조(법률의 착오)', '제17조(인과관계)', '제21조(정당방위)',
+      '제22조(긴급피난)', '제25조(미수범)', '제30조(공동정범)', '제31조(교사범)', '제32조(종범)', '제37조(경합범)',
+      '제250조(살인, 존속살해)', '제329조(절도)', '제333조(강도)', '제347조(사기)', '제355조(횡령, 배임)'] },
+  { name: '형사소송법', hanja: '刑事訴訟法', color: '#4b3a1f', hp: 5900,
+    board: ['위법수집증거의 배제 (제308조의2)', '적법한 절차에 따르지 아니하고', '수집한 증거는 증거로 할 수 없다'],
+    arts: ['제199조(수사와 필요한 조사)', '제200조의2(영장에 의한 체포)', '제216조(영장에 의하지 아니한 강제처분)',
+      '제307조(증거재판주의)', '제308조(자유심증주의)', '제308조의2(위법수집증거의 배제)', '제309조(강제등 자백의 증거능력)',
+      '제310조(불이익한 자백의 증거능력)', '제310조의2(전문증거와 증거능력의 제한)', '제312조(검사 또는 사법경찰관의 조서 등)',
+      '제314조(증거능력에 대한 예외)', '제318조(당사자의 동의와 증거능력)', '제383조(상고이유)'] },
+  { name: '민사소송법', hanja: '民事訴訟法', color: '#1d4637', hp: 6000,
+    board: ['기판력의 객관적 범위 (제216조)', '확정판결은 주문에 포함된 것에', '한하여 기판력을 가진다'],
+    arts: ['제1조(민사소송의 이상과 신의성실의 원칙)', '제51조(당사자능력·소송능력 등에 대한 원칙)', '제67조(필수적 공동소송에 대한 특별규정)',
+      '제71조(보조참가)', '제79조(독립당사자참가)', '제203조(처분권주의)', '제216조(기판력의 객관적 범위)',
+      '제218조(기판력의 주관적 범위)', '제259조(중복된 소제기의 금지)', '제262조(청구의 변경)', '제267조(소취하의 효과)', '제451조(재심사유)'] },
+  { name: '민법', hanja: '民法', color: '#3a2458', hp: 13400,
+    board: ['불법행위 (제750조)', '고의 또는 과실로 인한 위법행위로', '타인에게 손해를 가한 자는 배상 책임'],
+    arts: ['제2조(신의성실)', '제103조(반사회질서의 법률행위)', '제104조(불공정한 법률행위)', '제107조(진의 아닌 의사표시)',
+      '제108조(통정한 허위의 의사표시)', '제109조(착오로 인한 의사표시)', '제110조(사기, 강박에 의한 의사표시)',
+      '제126조(권한을 넘은 표현대리)', '제186조(부동산물권변동의 효력)', '제245조(점유로 인한 부동산소유권의 취득기간)',
+      '제390조(채무불이행과 손해배상)', '제404조(채권자대위권)', '제406조(채권자취소권)', '제548조(해제의 효과, 원상회복의무)',
+      '제741조(부당이득의 내용)', '제750조(불법행위의 내용)', '제756조(사용자의 배상책임)'] },
+  { name: '기본6법', hanja: '六法全書', color: '#141210', hp: 43000, boss: true,
+    board: ['기말고사 범위 안내', '기본6법 전 범위', '질문 없으면 진도 계속 나갑니다'], arts: [] },
+];
+BOOKS[5].arts = BOOKS.slice(0, 5).flatMap(b => b.arts.map(a => b.name + ' ' + a)).concat([
+  '상법 제24조(명의대여자의 책임)', '상법 제382조의3(이사의 충실의무)', '상법 제401조(제삼자에 대한 책임)']);
+
+const QUIZ = [
+  { q: '양심적 병역거부는 병역법상 입영을 거부할 「정당한 사유」에 해당할 수 있다.', a: true,
+    src: '대법원 2018. 11. 1. 선고 전원합의체 판결', ex: '진정한 양심에 따른 병역거부는 정당한 사유에 해당한다며 종전 판례를 변경했다.' },
+  { q: '헌법재판소는 형법상 자기낙태죄 조항에 대해 단순합헌 결정을 했다.', a: false,
+    src: '헌법재판소 2019. 4. 11. 결정', ex: '헌법불합치 결정. 개선입법 시한(2020. 12. 31.)까지 법 개정이 없어 효력을 잃었다.' },
+  { q: '전교조에 대한 법외노조 통보는 법률의 위임 없이 시행령에 근거한 것이어서 위법하다.', a: true,
+    src: '대법원 2020. 9. 3. 선고 전원합의체 판결', ex: '근거가 된 시행령 조항은 법률의 위임 없이 노동3권을 제한해 무효라고 보았다.' },
+  { q: '공동거주자 한 사람의 승낙을 받아 통상적인 출입방법으로 들어갔더라도, 부재중인 다른 거주자의 의사에 반하면 주거침입죄가 성립한다.', a: false,
+    src: '대법원 2022. 3. 24. 선고 전원합의체 판결', ex: '사실상 주거의 평온을 해치는 모습으로 들어간 것이 아니면 주거침입죄가 성립하지 않는다.' },
+  { q: '일반 육체노동의 가동연한은 경험칙상 만 65세까지로 보아야 한다.', a: true,
+    src: '대법원 2019. 2. 21. 선고 전원합의체 판결', ex: '종전의 만 60세를 만 65세로 변경했다.' },
+  { q: '음주운전을 2회 이상 한 사람을 가중처벌하는 도로교통법 조항(이른바 윤창호법)은 합헌이다.', a: false,
+    src: '헌법재판소 2021. 11. 25. 결정', ex: '과거 위반 전력의 시간 제한이 없는 등 책임과 형벌의 비례원칙에 어긋나 위헌으로 결정했다.' },
+  { q: '2031년부터 2049년까지의 온실가스 감축목표를 정하지 않은 탄소중립기본법 조항은 헌법에 합치되지 않는다.', a: true,
+    src: '헌법재판소 2024. 8. 29. 결정', ex: '과소보호금지원칙 위반을 이유로 헌법불합치 결정을 했다.' },
+  { q: '피상속인의 형제자매에게 유류분을 인정하는 민법 조항은 헌법에 위반된다.', a: true,
+    src: '헌법재판소 2024. 4. 25. 결정', ex: '형제자매 유류분 조항은 단순위헌. 유류분 상실사유를 두지 않은 조항 등은 헌법불합치.' },
+  { q: '동성 동반자를 건강보험 피부양자로 인정하지 않은 것은 합리적 이유가 있는 구별이다.', a: false,
+    src: '대법원 2024. 7. 18. 선고 전원합의체 판결', ex: '사실혼 배우자와 달리 취급한 것은 성적 지향을 이유로 한 차별로 평등원칙에 어긋난다고 보았다.' },
+  { q: '강제동원 피해자의 일본 기업에 대한 위자료청구권은 한일 청구권협정의 적용대상에 포함된다.', a: false,
+    src: '대법원 2018. 10. 30. 선고 전원합의체 판결', ex: '반인도적 불법행위를 전제로 한 위자료청구권은 청구권협정의 적용대상이 아니라고 보았다.' },
+  { q: '이른바 검수완박 법률에 관한 권한쟁의 사건에서 헌법재판소는 가결선포행위의 무효확인 청구를 인용했다.', a: false,
+    src: '헌법재판소 2023. 3. 23. 결정', ex: '법사위 위원의 심의·표결권 침해는 인정했지만 무효확인 청구는 기각했다.' },
+  { q: '중도금을 받은 부동산 매도인이 제3자에게 이중으로 매도하고 소유권이전등기를 마쳐 주면 배임죄가 성립한다.', a: true,
+    src: '대법원 2018. 5. 17. 선고 전원합의체 판결', ex: '중도금 지급 이후 매도인은 「타인의 사무를 처리하는 자」라는 종전 법리를 유지했다.' },
+  { q: '채무 담보로 저당권을 설정해 주기로 약정한 채무자가 그 부동산을 제3자에게 처분하면 배임죄가 성립한다.', a: false,
+    src: '대법원 2020. 6. 18. 선고 전원합의체 판결', ex: '저당권 설정 의무는 자신의 사무일 뿐 「타인의 사무」가 아니어서 배임죄가 성립하지 않는다.' },
+];
+const CRIT_WORDS = ['위헌!', '파기!', '기각!', '각하!', '무효!', '취소!'];
+const CAUGHT_LINES = ['거기! 뭐 하는 건가!', '자네, 법전을 왜 찢고 있지?', '출석부 가져오게!', '그거 내 수업 교재 아닌가?', '앞으로 나와서 풀어 보게!'];
+const WEAPONS = [
+  { id: 'fist', name: '주먹', desc: '탭 · 구기기', mode: 'tap', mult: 1 },
+  { id: 'knife', name: '칼', desc: '그어서 베기', mode: 'drag', mult: 0.32, step: 26 },
+  { id: 'scissors', name: '가위', desc: '그어서 싹둑', mode: 'drag', mult: 0.45, step: 34 },
+  { id: 'gavel', name: '판사봉', desc: '탭 · 구기기', mode: 'tap', mult: 1 },
+];
+const UPS = [
+  { id: 'power', name: '무기 강화', base: 20, mult: 2.2, max: 30, effect: l => `한 번에 ${clickBase(l)}쪽` },
+  { id: 'auto', name: '스터디원 모집', base: 60, mult: 2.4, max: 20, effect: l => l ? `초당 ${fmt(autoPerSec(l, G.power))}쪽 · 눈치 빠름` : '교수님 볼 땐 멈춤' },
+  { id: 'crit', name: '형광펜 칠하기', base: 40, mult: 2.6, max: 12, effect: l => `치명타 ${Math.round(critChance(l) * 100)}% · 5배` },
+];
+const clickBase = l => 2 + 2 * l + Math.floor(l * l * 0.3);
+const autoPerSec = (a, p) => a * (2 + p);
+const critChance = l => 0.05 + 0.045 * l;
+const costOf = (u, l) => Math.floor(u.base * Math.pow(u.mult, l));
+const fmt = n => Math.floor(n).toLocaleString('ko-KR');
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const weapon = () => WEAPONS.find(w => w.id === cfg.weapon) || WEAPONS[0];
+
+// ---------- settings (per viewer) ----------
+const CFG_KEY = 'beopjeon-settings-v2';
+const cfg = { muted: false, weapon: 'fist', bestGpa: null };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) {}
+function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+
+// ---------- game state ----------
+const G = {};
+function resetG() {
+  Object.assign(G, {
+    mode: 'title', elapsed: 0, pages: 0, power: 0, auto: 0, crit: 0, idx: 0, hp: BOOKS[0].hp,
+    cleared: 0, caught: 0, quizOK: 0, quizNG: 0, best: 0, feverUntil: -1, slowUntil: -1,
+    nextQuiz: 28, deck: shuffle(QUIZ.slice()), reason: '',
+  });
+}
+function progress() {
+  if (G.cleared >= BOOKS.length) return 1;
+  return Math.min(1, (G.cleared + (1 - G.hp / BOOKS[G.idx].hp)) / BOOKS.length);
+}
+function gpa() {
+  if (G.caught >= MAX_CAUGHT) return 0;
+  const v = 4.5 * progress() - 0.5 * G.caught + 0.1 * G.quizOK - 0.15 * G.quizNG;
+  return Math.max(0, Math.min(4.5, v));
+}
+function letter(v) {
+  const T = [[4.25, 'A+'], [3.75, 'A0'], [3.25, 'B+'], [2.75, 'B0'], [2.25, 'C+'], [1.75, 'C0'], [1.25, 'D+'], [0.75, 'D0']];
+  for (const [t, l] of T) if (v >= t) return l;
+  return 'F';
+}
+
+// ---------- dom ----------
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage'), ov = $('ov');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  const r = stage.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+const TB = () => Math.max(110, Math.min(H * 0.3, 180));
+
+UPS.forEach(u => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'up'; b.id = 'up-' + u.id;
+  b.innerHTML = `<div class="nm">${u.name}<span></span></div><div class="ef"></div><div class="cost"></div>`;
+  b.addEventListener('click', () => buy(u));
+  $('shop').appendChild(b); u.el = b;
+});
+WEAPONS.forEach((w, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'wp'; b.id = 'wp-' + w.id;
+  b.innerHTML = `${w.name}<small>${i + 1} · ${w.desc}</small>`;
+  b.addEventListener('click', () => setWeapon(w.id, true));
+  $('weapons').appendChild(b); w.el = b;
+});
+let drag = null, toolKick = 0;
+function setWeapon(id, announce) {
+  cfg.weapon = id; drag = null; toolKick = 0;
+  WEAPONS.forEach(w => w.el.setAttribute('aria-pressed', String(w.id === id)));
+  if (announce && W) float(W / 2, TB() + 26, weapon().mode === 'drag' ? `${weapon().name}: 책 바깥에서 반대편 바깥까지 그으면 조각이 잘려요` : `${weapon().name}: 칠수록 법전이 구겨져요`, 15, '#f2c784', 'ui');
+  saveCfg();
+}
+function buy(u) {
+  if (G.mode !== 'play') return;
+  const l = G[u.id];
+  if (l >= u.max) return;
+  const c = costOf(u, l);
+  if (G.pages < c) return;
+  G.pages -= c; G[u.id]++;
+  initAudio(); sfxBuy();
+  float(W / 2, TB() + 26, `${u.name} Lv.${G[u.id]}`, 18, '#f2c784', 'ui');
+  renderUI(true);
+}
+let lastUI = 0;
+function renderUI(force) {
+  const now = performance.now();
+  if (!force && now - lastUI < 90) return;
+  lastUI = now;
+  const b = BOOKS[Math.min(G.idx, BOOKS.length - 1)];
+  $('bname').textContent = b.name;
+  $('bvol').textContent = b.boss ? '최종권 · 합본' : `제${G.idx + 1}권 / ${BOOKS.length}권`;
+  const rem = Math.max(0, TOTAL - G.elapsed);
+  $('clock').textContent = `${Math.floor(rem / 60)}:${String(Math.floor(rem % 60)).padStart(2, '0')}`;
+  $('clockbox').classList.toggle('low', rem < 30 && G.mode !== 'title');
+  $('hpfill').style.width = (Math.max(0, G.hp) / b.hp * 100) + '%';
+  $('hptext').textContent = fmt(Math.max(0, G.hp)) + '쪽';
+  $('hptotal').textContent = `전체 진도 ${Math.round(progress() * 100)}%`;
+  const v = gpa();
+  $('grade').textContent = letter(v);
+  $('gpa').textContent = v.toFixed(2);
+  $('caught').textContent = '●'.repeat(G.caught) + '○'.repeat(Math.max(0, MAX_CAUGHT - G.caught));
+  $('ox').textContent = `${G.quizOK} / ${G.quizOK + G.quizNG}`;
+  $('pages').textContent = fmt(G.pages);
+  UPS.forEach(u => {
+    const l = G[u.id], max = l >= u.max, c = costOf(u, l);
+    u.el.querySelector('.nm span').textContent = 'Lv.' + l;
+    u.el.querySelector('.ef').textContent = u.effect(l);
+    u.el.querySelector('.cost').textContent = max ? '최고 단계' : fmt(c) + '장';
+    u.el.classList.toggle('max', max);
+    u.el.disabled = max || G.pages < c || G.mode !== 'play';
+  });
+}
+
+// ---------- audio ----------
+let ac = null, noiseBuf = null, master = null;
+function initAudio() {
+  if (!ac) {
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = 0.6; master.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.8, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { ac = null; }
+  }
+  if (ac && ac.state === 'suspended') ac.resume();
+}
+function noise(dur, type, freq, vol, q) {
+  if (!ac || cfg.muted) return;
+  const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = q || 1;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t); src.stop(t + dur);
+}
+function tone(f0, f1, dur, vol, type, delay) {
+  if (!ac || cfg.muted) return;
+  const t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(ac.currentTime); o.stop(t + dur);
+}
+let lastSfx = 0;
+function sfxHit(crit) { tone(150 + Math.random() * 30, 45, 0.16, 0.7); noise(0.07, 'lowpass', 1100, 0.6); if (crit) { noise(0.18, 'bandpass', 3200, 0.5, 0.8); tone(90, 30, 0.3, 0.6, 'triangle'); } }
+function sfxPunch(crit) { tone(110, 38, 0.15, 0.85); noise(0.06, 'lowpass', 500, 0.9); noise(0.05, 'bandpass', 900, 0.35, 0.7); if (crit) tone(70, 24, 0.35, 0.7, 'triangle'); }
+function sfxCrumple() { noise(0.12, 'bandpass', 1400 + Math.random() * 1500, 0.22, 0.6); }
+function sfxSlash(crit) {
+  const n = performance.now(); if (n - lastSfx < 45 && !crit) return; lastSfx = n;
+  noise(0.09, 'bandpass', 3800 + Math.random() * 1800, 0.4, 1.3); if (crit) noise(0.2, 'highpass', 2800, 0.45);
+}
+function sfxSnip(crit) {
+  noise(0.025, 'highpass', 5000, 0.55); tone(2700, 2200, 0.04, 0.1, 'square');
+  setTimeout(() => noise(0.13, 'bandpass', 2200, 0.28, 0.7), 25);
+  if (crit) setTimeout(() => noise(0.25, 'bandpass', 1600, 0.5, 0.5), 60);
+}
+function sfxTear() { noise(0.45, 'bandpass', 1700, 0.7, 0.5); setTimeout(() => noise(0.3, 'highpass', 3000, 0.35), 90); tone(90, 40, 0.3, 0.4); }
+function sfxRip() { noise(0.1, 'highpass', 2500, 0.18); }
+function sfxBoom() { tone(110, 25, 0.8, 0.9); noise(0.6, 'lowpass', 700, 0.8); setTimeout(() => noise(0.35, 'bandpass', 2600, 0.5, 0.6), 120); }
+function sfxStamp() { tone(220, 60, 0.12, 0.6, 'square'); noise(0.05, 'lowpass', 600, 0.6); }
+function sfxBuy() { tone(660, 990, 0.09, 0.2, 'triangle'); }
+function sfxCough() { noise(0.11, 'bandpass', 520, 0.55, 1.5); setTimeout(() => noise(0.13, 'bandpass', 460, 0.5, 1.5), 170); }
+function sfxTurn() { noise(0.18, 'lowpass', 900, 0.2); }
+function sfxBuzz() { tone(240, 120, 0.45, 0.25, 'square'); tone(180, 90, 0.45, 0.2, 'sawtooth'); }
+function sfxChalk() { noise(0.035, 'highpass', 3800, 0.045); }
+function sfxDing() { tone(880, 880, 0.14, 0.2, 'triangle'); tone(1320, 1320, 0.2, 0.2, 'triangle', 0.1); }
+function sfxFever() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.16, 0.22, 'triangle', i * 0.07)); }
+function sfxWrong() { tone(300, 140, 0.4, 0.25, 'square'); }
+
+// ---------- book model ----------
+let book = null;
+function newBook() {
+  const b = BOOKS[G.idx];
+  book = {
+    poly: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]],
+    cracks: [], tears: [], marks: [], squash: 0, wob: 0, enter: 0,
+    crumple: 0, tilt: rand(-1, 1), seed: Math.random() * 100,
+    creases: Array.from({ length: 30 }, () => ({ x: rand(-0.45, 0.45), y: rand(-0.45, 0.45), a: Math.random() * Math.PI, k: rand(0.5, 1) })),
+    thick: b.boss ? 46 : 12 + Math.log(b.hp / 12) * 2.4,
+    nextCrack: 0.92, nextTear: 0.62, artI: Math.floor(Math.random() * b.arts.length),
+  };
+  prof.write = 0;
+}
+function addCrack(nx, ny) {
+  book.nextCrack -= 0.085;
+  const pts = [[nx, ny]];
+  let a = Math.random() * Math.PI * 2, x = nx, y = ny;
+  const n = 4 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < n; i++) { a += (Math.random() - 0.5) * 1.1; const len = 0.05 + Math.random() * 0.07; x += Math.cos(a) * len; y += Math.sin(a) * len; pts.push([x, y]); }
+  book.cracks.push(pts);
+}
+function addTear() {
+  book.nextTear -= 0.2;
+  const corner = book.tears.length % 4;
+  const sx = corner % 2 ? 1 : -1, sy = corner < 2 ? -1 : 1;
+  const a = 0.18 + Math.random() * 0.12, b = 0.14 + Math.random() * 0.12;
+  const pts = [[0.5 * sx, 0.5 * sy], [(0.5 - a) * sx, 0.5 * sy]];
+  for (let i = 1; i < 5; i++) { const t = i / 5; pts.push([(0.5 - a * (1 - t)) * sx + (Math.random() - 0.5) * 0.03, (0.5 - b * t) * sy + (Math.random() - 0.5) * 0.03]); }
+  pts.push([0.5 * sx, (0.5 - b) * sy]);
+  book.tears.push(pts);
+}
+function polyArea(P) { let s = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; s += p[0] * q[1] - q[0] * p[1]; } return Math.abs(s) / 2; }
+function polyCentroid(P) { let x = 0, y = 0; P.forEach(p => { x += p[0]; y += p[1]; }); return [x / P.length, y / P.length]; }
+function inPolyN(P, x, y) {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [xi, yi] = P[i], [xj, yj] = P[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function toN(px, py) { const r = bookRect(); return [(px - r.cx) / r.w, (py - r.cy) / r.h]; }
+function inBook(px, py) { const [x, y] = toN(px, py); return inPolyN(book.poly, x, y); }
+function splitPoly(P, a, b) {
+  const s = p => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  const A = [], B = [];
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i], q = P[(i + 1) % P.length], sp = s(p), sq = s(q);
+    if (sp >= 0) A.push(p);
+    if (sp <= 0) B.push(p);
+    if ((sp > 0 && sq < 0) || (sp < 0 && sq > 0)) { const t = sp / (sp - sq); const m = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; A.push(m); B.push(m); }
+  }
+  return [A, B];
+}
+
+// ---------- professor ----------
+const prof = { state: 'back', t: 0, dur: 5, fake: false, caughtThis: false, say: '', sayT: 0, angry: 0, write: 0, chalkT: 0 };
+function profSet(s, d) { prof.state = s; prof.t = 0; prof.dur = d; }
+const diff = () => Math.min(1, G.elapsed / TOTAL);
+const nextBack = () => rand(3.2, 7.5) * (1 - 0.4 * diff());
+function say(text, dur) { prof.say = text; prof.sayT = dur; }
+function watching() { return prof.state === 'look' || (prof.state === 'turn' && prof.t > prof.dur * 0.5); }
+function profUpdate(dt) {
+  if (prof.sayT > 0) prof.sayT -= dt;
+  prof.angry = Math.max(0, prof.angry - dt);
+  if (G.mode !== 'play') { if (G.mode === 'title') prof.write += dt; return; }
+  const frozen = G.elapsed < G.feverUntil;
+  prof.t += dt;
+  if (prof.state === 'back') {
+    prof.write += dt;
+    prof.chalkT -= dt;
+    if (prof.chalkT <= 0) { sfxChalk(); prof.chalkT = rand(0.14, 0.32); }
+    if (frozen) { prof.t = Math.min(prof.t, prof.dur - 0.5); return; }
+    if (prof.t >= prof.dur) {
+      prof.fake = Math.random() < 0.22;
+      profSet('warn', 0.9 - 0.35 * diff());
+      sfxCough(); say(prof.fake ? '콜록콜록…' : '에헴…', 0.9);
+    }
+  } else if (prof.state === 'warn') {
+    if (prof.t >= prof.dur) {
+      if (prof.fake) profSet('back', nextBack());
+      else { profSet('turn', 0.22); prof.caughtThis = false; sfxTurn(); }
+    }
+  } else if (prof.state === 'turn') {
+    if (prof.t >= prof.dur) profSet('look', rand(1.3, 2.6));
+  } else if (prof.state === 'look') {
+    if (prof.t >= prof.dur) { profSet('turnback', 0.22); sfxTurn(); }
+  } else if (prof.state === 'turnback') {
+    if (prof.t >= prof.dur) profSet('back', nextBack());
+  }
+}
+let redFlash = 0;
+function checkCaught() {
+  if (!watching() || prof.caughtThis) return;
+  prof.caughtThis = true; G.caught++; prof.angry = 2.4;
+  if (prof.state === 'look') prof.dur += 1.0;
+  say(pick(CAUGHT_LINES), 2.2);
+  sfxBuzz(); shake = 18; redFlash = 1; combo = 0;
+  float(W / 2, TB() + 40, G.caught >= MAX_CAUGHT ? '퇴실 조치!' : `적발 ${G.caught}/${MAX_CAUGHT} · 학점 -0.5`, 22, '#ff7a5c', 'ui');
+  if (G.caught >= MAX_CAUGHT) endGame('caught');
+}
+
+// ---------- effects ----------
+const parts = [], floats = [], chunks = [];
+let shake = 0, stamp = null, transition = null, flash = 0;
+function spawnPages(x, y, n, power, strip) {
+  for (let i = 0; i < n && parts.length < 420; i++) {
+    const st = strip && Math.random() < 0.8;
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+    const sp = (3 + Math.random() * 7) * (power || 1);
+    parts.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2,
+      r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.5,
+      w: st ? 3 + Math.random() * 4 : 14 + Math.random() * 16, h: st ? 28 + Math.random() * 40 : 18 + Math.random() * 18, st,
+      flip: Math.random() * 6, vf: 0.1 + Math.random() * 0.2,
+      life: 1, decay: 0.006 + Math.random() * 0.008, shade: 0.85 + Math.random() * 0.15,
+    });
+  }
+}
+function float(x, y, text, size, color, kind) {
+  floats.push({ x, y, vy: kind === 'crit' ? -1.2 : -1.6, text, size, color, kind, life: 1, decay: kind === 'art' ? 0.011 : kind === 'ui' ? 0.012 : 0.02, s: kind === 'crit' ? 2.2 : 1 });
+  if (floats.length > 40) floats.shift();
+}
+
+// ---------- combat ----------
+let combo = 0, lastHit = 0, hitCount = 0, autoAcc = 0, autoTimer = 0;
+const gavel = { x: 0, y: 0, swing: 0.5, seen: false };
+function comboMult() { return 1 + Math.min(2, Math.floor(combo / 10) * 0.25); }
+function easeOutBack(t) { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
+function bookRect() {
+  const b = BOOKS[Math.min(G.idx, BOOKS.length - 1)];
+  const top = TB(), ah = H - top;
+  const w = Math.min(W * 0.46, ah * 0.5, 280) * (b.boss ? 1.1 : 1);
+  const h = w * 1.36;
+  const enterY = book ? (1 - easeOutBack(Math.min(1, book.enter))) * -H : 0;
+  const th = book ? book.thick : 20;
+  return { cx: W / 2 - th * 0.3, cy: top + ah / 2 - th * 0.25 + enterY, w, h };
+}
+function canHit() { return G.mode === 'play' && !transition && book && book.enter >= 1; }
+function hit(px, py) {
+  if (!canHit()) return;
+  const r = bookRect(), c = polyCentroid(book.poly);
+  const cx = r.cx + c[0] * r.w, cy = r.cy + c[1] * r.h;
+  let x = px, y = py;
+  for (let i = 0; i < 5 && !inBook(x, y); i++) { x += (cx - x) * 0.5; y += (cy - y) * 0.5; }
+  strike(x, y, weapon());
+}
+function strike(hx, hy, w) {
+  if (!canHit()) return;
+  initAudio();
+  checkCaught();
+  if (G.mode !== 'play') return;
+  const now = performance.now();
+  combo = now - lastHit < 650 ? combo + 1 : 1;
+  lastHit = now;
+  if (combo > G.best) G.best = combo;
+  const fever = G.elapsed < G.feverUntil, slow = G.elapsed < G.slowUntil;
+  const crit = fever || Math.random() < critChance(G.crit);
+  const dmg = Math.max(1, Math.round(clickBase(G.power) * w.mult * comboMult() * (crit ? 5 : 1) * (slow ? 0.5 : 1)));
+  toolKick = 1;
+  if (w.id === 'gavel') { gavel.swing = -0.15; sfxHit(crit); setTimeout(sfxCrumple, 30); }
+  else if (w.id === 'fist') { sfxPunch(crit); setTimeout(sfxCrumple, 30); }
+  else if (w.id === 'knife') sfxSlash(crit);
+  else sfxSnip(crit);
+  if (w.mode === 'tap') {
+    const [nx, ny] = toN(hx, hy);
+    book.marks.push({ t: 'dent', x: nx, y: ny, r: (w.id === 'fist' ? 0.08 : 0.055) + Math.random() * 0.025 });
+    if (book.marks.length > 90) book.marks.shift();
+  }
+  damage(dmg, hx, hy, crit, true, w);
+}
+function addMarkPoint(m, px, py) {
+  const r = bookRect(), [nx, ny] = toN(px, py);
+  const l = m.pts[m.pts.length - 1];
+  if (l && Math.hypot((nx - l[0]) * r.w, (ny - l[1]) * r.h) < 6) return;
+  m.pts.push([nx, ny, (m.pts.length % 2 ? 1 : -1) * (1.2 + Math.random() * 2.2)]);
+}
+function newMark() {
+  const m = { t: weapon().id === 'knife' ? 'slash' : 'cut', pts: [] };
+  book.marks.push(m); if (book.marks.length > 90) book.marks.shift();
+  return m;
+}
+function startDrag(x, y) {
+  const w = weapon();
+  drag = { x, y, acc: 0, mark: null, wasIn: false, entry: null, inLen: 0, lastIn: null };
+  if (canHit() && inBook(x, y)) {
+    drag.wasIn = true; drag.lastIn = [x, y];
+    drag.mark = newMark();
+    addMarkPoint(drag.mark, x, y);
+    strike(x, y, w);
+  }
+}
+function dragTo(x, y) {
+  if (!drag) return;
+  const w = weapon();
+  const dx = x - drag.x, dy = y - drag.y, len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  const steps = Math.ceil(len / 6), seg = len / steps;
+  for (let i = 1; i <= steps && drag; i++) {
+    const px = drag.x + dx * i / steps, py = drag.y + dy * i / steps;
+    const inside = canHit() && inBook(px, py);
+    if (inside) {
+      if (!drag.wasIn) { drag.entry = [px, py]; drag.inLen = 0; }
+      drag.inLen += seg; drag.lastIn = [px, py];
+      if (!drag.mark) drag.mark = newMark();
+      addMarkPoint(drag.mark, px, py);
+      drag.acc += seg;
+      if (drag.acc >= w.step) { drag.acc -= w.step; strike(px, py, w); }
+    } else {
+      if (drag.wasIn && drag.entry && canHit()) {
+        const r = bookRect();
+        if (drag.inLen > 0.3 * Math.min(r.w, r.h)) cutChunk(drag.entry, drag.lastIn);
+      }
+      drag.entry = null; drag.mark = null;
+    }
+    if (drag) drag.wasIn = inside;
+  }
+  if (drag) { drag.x = x; drag.y = y; }
+}
+function cutChunk(e, x) {
+  const r = bookRect();
+  const a = toN(e[0], e[1]), b = toN(x[0], x[1]);
+  if (Math.hypot((a[0] - b[0]) * r.w, (a[1] - b[1]) * r.h) < 30) return;
+  const [A, B] = splitPoly(book.poly, a, b);
+  if (A.length < 3 || B.length < 3) return;
+  const aA = polyArea(A), aB = polyArea(B);
+  const keep = aA >= aB ? A : B, drop = aA >= aB ? B : A, da = Math.min(aA, aB);
+  if (da < 0.012) return;
+  if (polyArea(keep) < 0.3) { float(W / 2, TB() + 30, '더 자르면 남는 게 없어요', 15, '#f2c784', 'ui'); return; }
+  checkCaught();
+  if (G.mode !== 'play') return;
+  book.poly = keep;
+  const cen = polyCentroid(drop);
+  const sx = r.cx + cen[0] * r.w, sy = r.cy + cen[1] * r.h;
+  chunks.push({
+    pts: drop.map(p => [(p[0] - cen[0]) * r.w, (p[1] - cen[1]) * r.h]),
+    x: sx, y: sy, vx: cen[0] * 10 + rand(-1, 1), vy: rand(-5, -2), r: 0, vr: rand(-0.12, 0.12),
+    color: BOOKS[G.idx].color, life: 1,
+  });
+  sfxTear();
+  shake = Math.max(shake, 12);
+  const dmg = Math.max(clickBase(G.power) * 3, Math.round(BOOKS[G.idx].hp * da * 0.25));
+  float(sx, sy - 40, '싹둑! 조각 분리', 30, '#ffd36b', 'crit');
+  damage(dmg, sx, sy, false, true, { mode: 'drag', id: 'chunk' });
+  spawnPages(sx, sy, 26, 1.3, true);
+}
+function damage(dmg, hx, hy, crit, manual, w) {
+  const b = BOOKS[G.idx], mh = b.hp;
+  const cutting = w && w.mode === 'drag';
+  const real = Math.min(dmg, G.hp);
+  G.hp -= real; G.pages += real;
+  hitCount++;
+  if (w && w.mode === 'tap') book.crumple = Math.min(1, book.crumple + real / mh * 1.5 + 0.004);
+  book.squash = manual ? (cutting ? (crit ? 0.6 : 0.15) : crit ? 1.6 : w && w.id === 'fist' ? 1.25 : 1) : 0.35;
+  book.wob = (Math.random() - 0.5) * (crit ? 0.12 : cutting ? 0.015 : 0.05);
+  shake = Math.max(shake, manual ? (crit ? 14 : cutting ? 2.5 : 6) : 2);
+  if (crit) flash = 1;
+  if (cutting) spawnPages(hx, hy, crit ? 14 : 3, crit ? 1.2 : 0.7, true);
+  else spawnPages(hx, hy, manual ? Math.min(4 + Math.floor(dmg / 6), crit ? 22 : 12) : 2, crit ? 1.4 : 1);
+  float(hx + (Math.random() - 0.5) * 30, hy - 20, '-' + fmt(real), crit ? 30 : cutting ? 16 : manual ? 22 : 15, crit ? '#ffd36b' : manual ? '#f4ecdc' : '#b9a991', 'num');
+  if (crit) float(hx, hy - 70, pick(CRIT_WORDS), 46, '#e8463a', 'crit');
+  if (manual && (crit || hitCount % (cutting ? 12 : 3) === 0)) {
+    book.artI = (book.artI + 1 + Math.floor(Math.random() * 3)) % b.arts.length;
+    float(hx + (Math.random() - 0.5) * 80, hy - 40, b.arts[book.artI], 14, '#efe5cf', 'art');
+  }
+  const r = bookRect();
+  const ratio = G.hp / mh;
+  const nx = (hx - r.cx) / r.w, ny = (hy - r.cy) / r.h;
+  while (ratio < book.nextCrack && book.nextCrack > 0) addCrack(nx, ny);
+  while (ratio < book.nextTear && book.nextTear > 0) addTear();
+  if (G.hp <= 0) destroyBook();
+}
+function destroyBook() {
+  const b = BOOKS[G.idx], r = bookRect();
+  const bonus = Math.round(b.hp * 0.5);
+  G.pages += bonus; G.cleared++;
+  drag = null;
+  transition = { t: 0 };
+  shake = 26; flash = 1.4;
+  spawnPages(r.cx, r.cy, 140, 1.8);
+  sfxBoom();
+  setTimeout(() => { stamp = { t: 0, text: '파기' }; sfxStamp(); }, 380);
+  float(W / 2, H * 0.82, `${b.name} 파기 · 보너스 +${fmt(bonus)}장`, 18, '#f2c784', 'ui');
+}
+function nextBook() {
+  transition = null; stamp = null;
+  if (G.cleared >= BOOKS.length) { endGame('clear'); return; }
+  G.idx++;
+  G.hp = BOOKS[G.idx].hp;
+  newBook();
+  if (BOOKS[G.idx].boss) float(W / 2, TB() + 30, '최종 보스: 기본6법 합본', 22, '#e8463a', 'ui');
+  renderUI(true);
+}
+
+// ---------- quiz ----------
+let quiz = null;
+function maybeQuiz() {
+  if (G.mode === 'play' && G.elapsed >= G.nextQuiz && prof.state === 'back' && !transition && G.elapsed > G.feverUntil && TOTAL - G.elapsed > 12) openQuiz();
+}
+function openQuiz() {
+  if (!G.deck.length) G.deck = shuffle(QUIZ.slice());
+  quiz = { q: G.deck.pop(), left: 10, done: false };
+  G.mode = 'quiz'; drag = null;
+  sfxDing();
+  showOverlay(`<div class="card" role="dialog" aria-label="판례 OX 퀴즈">
+    <div class="eyebrow">최신 판례 OX · 10초</div>
+    <div class="qtimer"><div id="qbar"></div></div>
+    <p class="qtext">${quiz.q.q}</p>
+    <div class="qsrc">${quiz.q.src}</div>
+    <div class="ox" id="oxbtns"><button type="button" data-act="O" data-focus>O</button><button type="button" data-act="X">X</button></div>
+    <div id="qres" hidden></div>
+    <p class="small">맞히면 5초 피버 타임(전부 치명타, 교수님은 판서에 집중) · 틀리면 5초 손 저림(공격력 절반) · 키보드 O / X</p>
+  </div>`);
+}
+function answerQuiz(ans) {
+  if (!quiz || quiz.done || G.mode !== 'quiz') return;
+  quiz.done = true;
+  const ok = ans === quiz.q.a;
+  if (ok) { G.quizOK++; sfxFever(); } else { G.quizNG++; sfxWrong(); }
+  const head = ok ? '<div class="verdict ok">정답! 피버 타임 5초</div>'
+    : `<div class="verdict ng">${ans === null ? '시간 초과' : '오답'} · 정답은 ${quiz.q.a ? 'O' : 'X'}</div>`;
+  $('oxbtns').hidden = true;
+  const res = $('qres'); res.hidden = false;
+  res.innerHTML = `${head}<p>${quiz.q.ex}</p>${ok ? '' : '<p class="small">벌칙: 5초 동안 손이 저려 공격력이 절반입니다.</p>'}`;
+  const q = quiz;
+  setTimeout(() => closeQuiz(q, ok), ok ? 1700 : 3000);
+}
+function closeQuiz(q, ok) {
+  if (quiz !== q || G.mode !== 'quiz') return;
+  quiz = null; G.mode = 'play'; hideOverlay();
+  if (ok) { G.feverUntil = G.elapsed + 5; float(W / 2, TB() + 40, '피버 타임! 지금 몰아치세요', 24, '#ffd36b', 'ui'); }
+  else { G.slowUntil = G.elapsed + 5; float(W / 2, TB() + 40, '손 저림 · 5초간 공격력 ½', 20, '#9fc3ff', 'ui'); }
+  G.nextQuiz = G.elapsed + rand(30, 40);
+  profSet('back', ok ? 5.5 : nextBack());
+  lastHit = 0;
+}
+
+// ---------- overlays & flow ----------
+function showOverlay(html) {
+  ov.innerHTML = html; ov.hidden = false;
+  const f = ov.querySelector('[data-focus]');
+  if (f) f.focus({ preventScroll: true });
+}
+function hideOverlay() { ov.hidden = true; ov.innerHTML = ''; try { cv.focus({ preventScroll: true }); } catch (e) {} }
+ov.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'start') startGame();
+  else if (act === 'O') answerQuiz(true);
+  else if (act === 'X') answerQuiz(false);
+});
+function showTitle() {
+  const best = cfg.bestGpa != null ? `<p class="small">내 최고 학점: ${letter(cfg.bestGpa)} (${cfg.bestGpa.toFixed(2)} / 4.5)</p>` : '';
+  showOverlay(`<div class="card">
+    <div class="eyebrow">법학전문대학원 · 기본6법 강의 · 제한 시간 5분</div>
+    <h2>법전 부수기</h2>
+    <p>교수님이 칠판에 판서하는 동안 몰래 기본6법을 전부 부수세요. 안 걸리고 많이 부술수록 학점이 높습니다.</p>
+    <ol>
+      <li>교수님이 뒤돌아보면 바로 손을 떼세요. 4번 걸리면 퇴실입니다.</li>
+      <li>머리 위에 「!」가 뜨면 곧 돌아봅니다. 가끔은 기침만 합니다.</li>
+      <li>판례 OX는 10초 안에. 맞히면 5초 피버, 틀리면 5초 손 저림.</li>
+      <li>주먹·판사봉으로 치면 법전이 점점 구겨집니다.</li>
+      <li>칼·가위로 책 바깥에서 반대편 바깥까지 그으면 조각이 잘려 떨어집니다.</li>
+    </ol>
+    ${best}
+    <button class="btn" type="button" data-act="start" data-focus>강의실 입장</button>
+  </div>`);
+}
+function startGame() {
+  initAudio();
+  resetG();
+  newBook();
+  parts.length = 0; floats.length = 0; chunks.length = 0; transition = null; stamp = null; combo = 0; lastHit = 0;
+  profSet('back', 4.5); prof.angry = 0; prof.sayT = 0;
+  G.mode = 'play';
+  hideOverlay();
+  say('자, 오늘은 헌법부터 시작하지.', 2.2);
+  renderUI(true);
+}
+function endGame(reason) {
+  if (G.mode === 'over' || G.mode === 'title') return;
+  if (quiz) { quiz = null; }
+  G.mode = 'over'; G.reason = reason; drag = null;
+  const v = gpa();
+  if (cfg.bestGpa == null || v > cfg.bestGpa) { cfg.bestGpa = v; saveCfg(); }
+  if (reason === 'caught') say('당장 나가게!', 3);
+  setTimeout(showResult, reason === 'time' ? 300 : 1100);
+  renderUI(true);
+}
+function showResult() {
+  if (G.mode !== 'over') return;
+  const v = gpa(), L = letter(v);
+  const head = G.reason === 'clear' ? `기본6법을 모두 파기했습니다. 남은 시간 ${Math.floor((TOTAL - G.elapsed) / 60)}분 ${Math.floor((TOTAL - G.elapsed) % 60)}초.`
+    : G.reason === 'caught' ? '교수님께 4번 걸려 퇴실당했습니다.' : '수업 종료 종이 울렸습니다.';
+  const rows = BOOKS.map((b, i) => {
+    const st = i < G.cleared ? '<span class="done">파기</span>' : i === G.idx ? `${Math.round((1 - G.hp / b.hp) * 100)}%` : '미착수';
+    return `<tr><td>${b.name}</td><td>${st}</td></tr>`;
+  }).join('');
+  const C = {
+    'A+': '완벽하군. 다음 학기엔 법전을 새로 사 오게.', 'A0': '훌륭해. 다만 법전 값은 자네가 내게.',
+    'B+': '나쁘지 않아. 손이 조금 느렸어.', 'B0': '출석은 성실했군.', 'C+': '법전이 아직 쓸 만하군.',
+    'C0': '수업 시간에 뭘 한 건가?', 'D+': '자네, 법전이랑 화해했나?', 'D0': '다음 학기에 다시 보지.', 'F': '재수강하게.',
+  };
+  showOverlay(`<div class="card report" role="dialog" aria-label="성적 통지서">
+    <div class="eyebrow">성적 통지서 · 기본6법 강의</div>
+    <p>${head}</p>
+    <table>${rows}
+      <tr><td>교수님께 적발</td><td>${G.caught}회 (−${(G.caught * 0.5).toFixed(1)})</td></tr>
+      <tr><td>판례 OX</td><td>정답 ${G.quizOK} · 오답 ${G.quizNG}</td></tr>
+      <tr><td>최고 콤보</td><td>${G.best}</td></tr>
+    </table>
+    <div class="gradebox"><div class="biggrade">${L}</div><div><p><b>${v.toFixed(2)} / 4.5</b></p><p>“${C[L]}”</p></div></div>
+    <button class="btn" type="button" data-act="start" data-focus>재수강하기</button>
+  </div>`);
+}
+
+// ---------- input ----------
+function local(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+cv.addEventListener('pointerdown', e => {
+  const [x, y] = local(e);
+  gavel.x = x; gavel.y = y; gavel.seen = true;
+  if (G.mode !== 'play') return;
+  if (weapon().mode === 'tap') { hit(x, y); return; }
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  startDrag(x, y);
+});
+cv.addEventListener('pointermove', e => {
+  const [x, y] = local(e);
+  if (drag && Math.hypot(x - gavel.x, y - gavel.y) > 3) drag.ang = Math.atan2(y - gavel.y, x - gavel.x);
+  gavel.x = x; gavel.y = y; gavel.seen = true;
+  if (drag) dragTo(x, y);
+});
+const endDrag = () => { drag = null; };
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+window.addEventListener('keydown', e => {
+  if (G.mode === 'quiz') {
+    if (e.code === 'KeyO') { e.preventDefault(); answerQuiz(true); }
+    else if (e.code === 'KeyX') { e.preventDefault(); answerQuiz(false); }
+    return;
+  }
+  if (G.mode !== 'play') return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= WEAPONS.length && !e.repeat) { setWeapon(WEAPONS[n - 1].id, true); return; }
+  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
+    e.preventDefault();
+    if (!canHit()) return;
+    const r = bookRect();
+    if (weapon().mode === 'tap') {
+      const x = r.cx + (Math.random() - 0.5) * r.w * 0.6, y = r.cy + (Math.random() - 0.5) * r.h * 0.6;
+      gavel.x = x; gavel.y = y; gavel.seen = true;
+      hit(x, y);
+    } else {
+      const y0 = r.cy + (Math.random() - 0.5) * r.h * 0.8, y1 = r.cy + (Math.random() - 0.5) * r.h * 0.8;
+      startDrag(r.cx - r.w * 0.4, y0); dragTo(r.cx + r.w * 0.4, y1); drag = null;
+      gavel.x = r.cx + r.w * 0.4; gavel.y = y1; gavel.seen = true;
+    }
+  }
+});
+$('mute').addEventListener('click', () => { cfg.muted = !cfg.muted; saveCfg(); syncMute(); });
+function syncMute() {
+  $('mute').textContent = cfg.muted ? '소리 끔' : '소리 켬';
+  $('mute').setAttribute('aria-pressed', String(cfg.muted));
+}
+let resetArm = 0;
+$('reset').addEventListener('click', () => {
+  const btn = $('reset');
+  if (G.mode === 'title') return;
+  if (Date.now() - resetArm < 3000) {
+    resetArm = 0; btn.textContent = '처음으로';
+    quiz = null; resetG(); newBook(); parts.length = 0; floats.length = 0; chunks.length = 0; transition = null; stamp = null;
+    renderUI(true); showTitle();
+  } else {
+    resetArm = Date.now(); btn.textContent = '정말 그만둘까요?';
+    setTimeout(() => { if (Date.now() - resetArm >= 3000) btn.textContent = '처음으로'; }, 3100);
+  }
+});
+
+// ---------- drawing ----------
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function shadeHex(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = v => Math.max(0, Math.min(255, v + amt));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+}
+function hash2(x, y) { const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; }
+function drawRoom(t) {
+  const tb = TB();
+  ctx.fillStyle = '#3b3229'; ctx.fillRect(0, 0, W, tb);
+  const bx = 12, by = 10, bw = W - 24, bh = tb - 30;
+  ctx.fillStyle = '#6b4a2e'; roundRect(bx - 5, by - 5, bw + 10, bh + 10, 4); ctx.fill();
+  const bg = ctx.createLinearGradient(0, by, 0, by + bh);
+  bg.addColorStop(0, '#2d4b3c'); bg.addColorStop(1, '#1f3a2e');
+  ctx.fillStyle = bg; ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.ellipse(bx + bw * ((i * 0.37) % 1), by + bh * ((i * 0.53) % 1), 60, 14, 0.2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#5a3e26'; ctx.fillRect(bx - 5, by + bh + 4, bw + 10, 5);
+  // chalk lecture, written out as the professor writes
+  const lines = BOOKS[Math.min(G.idx, BOOKS.length - 1)].board;
+  let budget = Math.floor(prof.write * 6);
+  const fs = Math.max(14, Math.min(24, bh / 3.9));
+  ctx.font = `${fs}px "Nanum Pen Script", cursive`;
+  ctx.fillStyle = 'rgba(240,240,228,0.9)'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  lines.forEach((ln, i) => {
+    if (budget <= 0) return;
+    const s = ln.slice(0, budget); budget -= ln.length;
+    ctx.fillText(s, bx + 12, by + 8 + i * fs * 1.08, W * 0.6);
+  });
+  // floor line toward desks
+  ctx.fillStyle = '#241b15'; ctx.fillRect(0, tb - 6, W, 6);
+}
+function drawProf(t) {
+  const tb = TB(), u = tb / 165, x = W * 0.76, base = tb - 2;
+  let view = 'back', sx = 1;
+  if (prof.state === 'turn') { const p = prof.t / prof.dur; sx = Math.abs(Math.cos(p * Math.PI)); view = p < 0.5 ? 'back' : 'front'; }
+  else if (prof.state === 'turnback') { const p = prof.t / prof.dur; sx = Math.abs(Math.cos(p * Math.PI)); view = p < 0.5 ? 'front' : 'back'; }
+  else if (prof.state === 'look') view = 'front';
+  if (G.mode === 'over' && G.reason === 'caught') view = 'front';
+  sx = Math.max(0.1, sx);
+  const skin = '#e6c2a2', suit = '#3d4350', hair = '#cfccc4';
+  ctx.save();
+  ctx.translate(x, base); ctx.scale(sx * u, u);
+  // torso
+  ctx.fillStyle = suit;
+  ctx.beginPath(); ctx.moveTo(-34, -98); ctx.lineTo(34, -98); ctx.quadraticCurveTo(40, -60, 34, 0); ctx.lineTo(-34, 0); ctx.quadraticCurveTo(-40, -60, -34, -98); ctx.fill();
+  ctx.fillStyle = skin; ctx.fillRect(-6, -110, 12, 14);
+  ctx.lineCap = 'round';
+  if (view === 'back') {
+    ctx.fillStyle = '#f2f2ee'; ctx.fillRect(-9, -100, 18, 4);
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -96); ctx.lineTo(0, -10); ctx.stroke();
+    // left arm down
+    ctx.strokeStyle = suit; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(-30, -90); ctx.lineTo(-38, -42); ctx.stroke();
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(-38, -38, 6, 0, Math.PI * 2); ctx.fill();
+    // writing arm
+    const writing = prof.state === 'back' && G.mode !== 'over';
+    const hx = writing ? 46 + Math.sin(t * 9) * 7 : 40, hy = writing ? -142 + Math.cos(t * 7) * 4 : -126;
+    ctx.strokeStyle = suit; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(28, -90); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(hx, hy - 3, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillRect(hx - 1, hy - 12, 3, 7);
+    // head from behind
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(-18, -122, 4, 6, 0, 0, Math.PI * 2); ctx.ellipse(18, -122, 4, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(0, -124, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(0, -133, 10, 8, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    const mad = prof.angry > 0 || (G.mode === 'over' && G.reason === 'caught');
+    ctx.fillStyle = '#f2f2ee';
+    ctx.beginPath(); ctx.moveTo(-13, -98); ctx.lineTo(13, -98); ctx.lineTo(0, -60); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#a8322a';
+    ctx.beginPath(); ctx.moveTo(-4, -97); ctx.lineTo(4, -97); ctx.lineTo(6, -70); ctx.lineTo(0, -62); ctx.lineTo(-6, -70); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-13, -98); ctx.lineTo(-20, -60); ctx.moveTo(13, -98); ctx.lineTo(20, -60); ctx.stroke();
+    ctx.strokeStyle = suit; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(-30, -90); ctx.lineTo(-38, -42); ctx.stroke();
+    if (mad) { ctx.beginPath(); ctx.moveTo(30, -90); ctx.lineTo(48, -118); ctx.stroke(); ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(50, -122, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(49, -136, 3, 10); }
+    else { ctx.beginPath(); ctx.moveTo(30, -90); ctx.lineTo(38, -42); ctx.stroke(); ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(38, -38, 6, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(-38, -38, 6, 0, Math.PI * 2); ctx.fill();
+    // face
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, -124, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hair;
+    ctx.beginPath(); ctx.ellipse(-16, -128, 5, 9, 0.2, 0, Math.PI * 2); ctx.ellipse(16, -128, 5, 9, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = mad ? '#d9532f' : 'rgba(0,0,0,0)';
+    if (mad) { ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(0, -124, 18, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(-7, -124, 6, 0, Math.PI * 2); ctx.moveTo(13, -124); ctx.arc(7, -124, 6, 0, Math.PI * 2); ctx.moveTo(-1, -124); ctx.lineTo(1, -124); ctx.stroke();
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(-7, -124, 1.8, 0, Math.PI * 2); ctx.arc(7, -124, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (mad) { ctx.moveTo(-14, -136); ctx.lineTo(-3, -131); ctx.moveTo(14, -136); ctx.lineTo(3, -131); }
+    else { ctx.moveTo(-12, -134); ctx.lineTo(-3, -134); ctx.moveTo(12, -134); ctx.lineTo(3, -134); }
+    ctx.stroke();
+    ctx.fillStyle = '#9a968e'; ctx.beginPath(); ctx.ellipse(0, -114, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4a1a14';
+    if (mad) { ctx.beginPath(); ctx.ellipse(0, -108, 4, 3.4, 0, 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.fillRect(-4, -109, 8, 1.6); }
+  }
+  ctx.restore();
+  // podium
+  ctx.fillStyle = '#5b3d25';
+  ctx.beginPath(); ctx.moveTo(x - 50 * u, base - 42 * u); ctx.lineTo(x + 50 * u, base - 42 * u); ctx.lineTo(x + 44 * u, base + 2); ctx.lineTo(x - 44 * u, base + 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7a5434'; ctx.fillRect(x - 54 * u, base - 46 * u, 108 * u, 6 * u);
+  // warning mark
+  if (prof.state === 'warn' && G.mode === 'play') {
+    const p = 1 + Math.sin(t * 30) * 0.08;
+    ctx.save(); ctx.translate(x, base - 168 * u); ctx.scale(p, p);
+    ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2a1f18'; ctx.font = '400 20px "Black Han Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, 1);
+    ctx.restore();
+  }
+  // speech bubble
+  if (prof.sayT > 0 && prof.say) {
+    ctx.font = '600 13px "IBM Plex Sans KR", sans-serif';
+    const tw = Math.min(ctx.measureText(prof.say).width, x - 50);
+    const bx = Math.max(8, x - 30 * u - tw - 22), by = Math.max(6, base - 150 * u);
+    ctx.globalAlpha = Math.min(1, prof.sayT * 3);
+    ctx.fillStyle = '#f7f1e3'; roundRect(bx, by, tw + 20, 28, 8); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx + tw + 14, by + 10); ctx.lineTo(bx + tw + 30, by + 16); ctx.lineTo(bx + tw + 14, by + 20); ctx.fill();
+    ctx.fillStyle = '#2a1f18'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(prof.say, bx + 10, by + 14.5, tw);
+    ctx.globalAlpha = 1;
+  }
+}
+function drawDesk() {
+  const tb = TB();
+  const g = ctx.createRadialGradient(W * 0.5, tb + (H - tb) * 0.4, 10, W * 0.5, tb + (H - tb) * 0.5, Math.max(W, H) * 0.7);
+  g.addColorStop(0, '#5a3f2a'); g.addColorStop(0.5, '#33251b'); g.addColorStop(1, '#130e0b');
+  ctx.fillStyle = g; ctx.fillRect(0, tb, W, H - tb);
+  ctx.globalAlpha = 0.07; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+  for (let y = tb + 8; y < H; y += 11) {
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 24) ctx.lineTo(x, y + Math.sin(x * 0.013 + y * 0.31) * 3);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, tb, W, 3);
+}
+function outline(w, h, c) {
+  const pts = [], P = book.poly, amp = c * 9;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    const ax = a[0] * w, ay = a[1] * h, bx = b[0] * w, by = b[1] * h;
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const n = Math.max(1, Math.round(len / 14)), nx = -(by - ay) / len, ny = (bx - ax) / len;
+    for (let k = 0; k < n; k++) {
+      const t = k / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+      const j = k === 0 ? 0 : amp * hash2(x * 0.05 + book.seed, y * 0.05);
+      pts.push([x + nx * j, y + ny * j]);
+    }
+  }
+  return pts;
+}
+function tracePts(pts, ox, oy) { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x + ox, y + oy) : ctx.moveTo(x + ox, y + oy)); ctx.closePath(); }
+function drawBook(r, t) {
+  const b = BOOKS[G.idx], th = book.thick, sq = book.squash, c = book.crumple;
+  const x = -r.w / 2, y = -r.h / 2, w = r.w, h = r.h;
+  ctx.save();
+  ctx.translate(r.cx, r.cy + h / 2);
+  ctx.rotate(book.wob + c * 0.07 * book.tilt);
+  ctx.scale((1 + sq * 0.05) * (1 - 0.1 * c), (1 - sq * 0.065) * (1 - 0.07 * c));
+  ctx.translate(0, -h / 2);
+  const out = outline(w, h, c);
+  const ox = th * 0.9, oy = th * 0.55;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.ellipse(th * 0.5, h / 2 + th * 0.55, w * 0.62, 16 + th * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  // back cover + page block
+  tracePts(out, ox, oy); ctx.fillStyle = shadeHex(b.color, -12); ctx.fill();
+  for (let i = 0; i < out.length; i++) {
+    const p = out[i], q = out[(i + 1) % out.length];
+    const horiz = Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]);
+    ctx.fillStyle = horiz ? '#e8dcc2' : '#d9ccb0';
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.lineTo(q[0] + ox * 0.85, q[1] + oy * 0.85); ctx.lineTo(p[0] + ox * 0.85, p[1] + oy * 0.85); ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(90,70,40,0.35)'; ctx.lineWidth = 0.6;
+  const lines = Math.floor(th / 2.4);
+  for (let i = 1; i < lines; i++) { const f = i / lines * 0.85; tracePts(out, ox * f, oy * f); ctx.stroke(); }
+  // ribbon
+  ctx.fillStyle = '#9e2a22';
+  const rx = x + w * 0.62 + ox, ry = y + h + oy - 2;
+  ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + 10, ry); ctx.lineTo(rx + 14, ry + 26); ctx.lineTo(rx + 6, ry + 20); ctx.lineTo(rx - 2, ry + 28); ctx.closePath(); ctx.fill();
+
+  // cover
+  ctx.save();
+  tracePts(out, 0, 0); ctx.clip();
+  const cg = ctx.createLinearGradient(x, y, x + w, y + h);
+  cg.addColorStop(0, shadeHex(b.color, 26)); cg.addColorStop(0.5, b.color); cg.addColorStop(1, shadeHex(b.color, -18));
+  ctx.fillStyle = cg; ctx.fillRect(x - 20, y - 20, w + 40, h + 40);
+  ctx.globalAlpha = 0.08; ctx.fillStyle = '#000';
+  for (let i = 0; i < 90; i++) ctx.fillRect(x + ((i * 97) % 1000) / 1000 * w, y + ((i * 61) % 1000) / 1000 * h, 2, 1);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(x, y, w * 0.07, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x + w * 0.07, y, 2, h);
+  const gold = '#d6aa4c';
+  ctx.strokeStyle = gold; ctx.lineWidth = 2; ctx.strokeRect(x + w * 0.13, y + h * 0.06, w * 0.8, h * 0.88);
+  ctx.lineWidth = 0.8; ctx.strokeRect(x + w * 0.15, y + h * 0.075, w * 0.76, h * 0.85);
+  ctx.fillStyle = gold; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tcx = x + w * 0.53;
+  let fs = w * 0.25;
+  ctx.font = `400 ${fs}px "Black Han Sans", sans-serif`;
+  const mw = ctx.measureText(b.name).width;
+  if (mw > w * 0.66) { fs *= (w * 0.66) / mw; ctx.font = `400 ${fs}px "Black Han Sans", sans-serif`; }
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowOffsetY = 2;
+  ctx.fillText(b.name, tcx, y + h * 0.36);
+  ctx.shadowColor = 'transparent'; ctx.shadowOffsetY = 0;
+  ctx.font = `700 ${w * 0.065}px "Noto Serif KR", serif`;
+  ctx.fillText(b.hanja, tcx, y + h * 0.5);
+  ctx.strokeStyle = gold; ctx.lineWidth = 1.6;
+  const ey = y + h * 0.7, es = w * 0.12;
+  ctx.beginPath(); ctx.moveTo(tcx, ey - es); ctx.lineTo(tcx, ey + es * 0.8); ctx.moveTo(tcx - es, ey - es * 0.6); ctx.lineTo(tcx + es, ey - es * 0.6);
+  ctx.moveTo(tcx - es * 0.5, ey + es * 0.8); ctx.lineTo(tcx + es * 0.5, ey + es * 0.8); ctx.stroke();
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(tcx + s * es, ey - es * 0.6); ctx.lineTo(tcx + s * es * 1.35, ey); ctx.lineTo(tcx + s * es * 0.65, ey); ctx.closePath(); ctx.stroke(); }
+  ctx.font = `500 ${w * 0.045}px "Noto Serif KR", serif`;
+  ctx.fillText(`${new Date().getFullYear()}년판`, tcx, y + h * 0.87);
+
+  for (const tr of book.tears) {
+    ctx.beginPath(); tr.forEach(([px, py], i) => i ? ctx.lineTo(px * w, py * h) : ctx.moveTo(px * w, py * h)); ctx.closePath();
+    ctx.fillStyle = '#e9dec4'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(40,30,20,0.35)';
+    for (let ly = -h / 2; ly < h / 2; ly += 6) ctx.fillRect(-w / 2, ly, w, 1.2);
+    ctx.restore();
+  }
+  // crumple: fold creases with light and shadow on either side
+  const nC = Math.floor(c * book.creases.length);
+  for (let i = 0; i < nC; i++) {
+    const cr = book.creases[i];
+    ctx.save(); ctx.translate(cr.x * w, cr.y * h); ctx.rotate(cr.a);
+    const k = cr.k * Math.min(1, c * 1.6);
+    const gg = ctx.createLinearGradient(0, -16, 0, 16);
+    gg.addColorStop(0, 'rgba(0,0,0,0)'); gg.addColorStop(0.47, `rgba(0,0,0,${0.32 * k})`);
+    gg.addColorStop(0.5, `rgba(255,236,200,${0.26 * k})`); gg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gg; ctx.fillRect(-w * 1.5, -16, w * 3, 32);
+    ctx.restore();
+  }
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const m of book.marks) {
+    if (m.t === 'dent') {
+      const cx = m.x * w, cy = m.y * h, rr = m.r * w;
+      const g = ctx.createRadialGradient(cx - rr * 0.25, cy - rr * 0.25, rr * 0.05, cx, cy, rr);
+      g.addColorStop(0, 'rgba(0,0,0,0.5)'); g.addColorStop(0.65, 'rgba(0,0,0,0.22)');
+      g.addColorStop(0.88, 'rgba(255,228,190,0.14)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill();
+      continue;
+    }
+    if (m.pts.length < 2) continue;
+    const jag = m.t === 'cut';
+    ctx.beginPath();
+    m.pts.forEach(([px, py, j], i) => { const X = px * w + (jag ? j : 0), Y = py * h + (jag ? -j : 0); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+    ctx.strokeStyle = 'rgba(8,4,2,0.85)'; ctx.lineWidth = jag ? 6 : 8; ctx.stroke();
+    ctx.strokeStyle = '#e6d9bd'; ctx.lineWidth = jag ? 2.6 : 3.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(40,30,20,0.5)'; ctx.lineWidth = 0.8; ctx.stroke();
+  }
+  for (const cc of book.cracks) {
+    ctx.beginPath(); cc.forEach(([px, py], i) => i ? ctx.lineTo(px * w, py * h) : ctx.moveTo(px * w, py * h));
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.translate(1, 1.2); ctx.strokeStyle = 'rgba(255,230,190,0.28)'; ctx.lineWidth = 1; ctx.stroke(); ctx.translate(-1, -1.2);
+  }
+  const lost = 1 - G.hp / b.hp;
+  if (lost > 0.5) { ctx.fillStyle = `rgba(20,8,4,${(lost - 0.5) * 0.5})`; ctx.fillRect(x - 20, y - 20, w + 40, h + 40); }
+  const sh = ctx.createLinearGradient(x, y, x + w, y);
+  sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.55, 'rgba(255,240,210,0.07)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sh; ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  // cut edges show the paper core
+  tracePts(out, 0, 0); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+}
+function drawChunks() {
+  for (const ch of chunks) {
+    ctx.save(); ctx.translate(ch.x, ch.y); ctx.rotate(ch.r);
+    ctx.beginPath(); ch.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+    ctx.fillStyle = '#e8dcc2'; ctx.save(); ctx.translate(5, 4); ctx.fill(); ctx.restore();
+    ctx.fillStyle = ch.color; ctx.fill();
+    ctx.strokeStyle = '#e9dec4'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawGavel() {
+  const lvl = G.power, s = 0.85 + Math.min(0.5, lvl * 0.02);
+  const px = gavel.x, py = gavel.y, L = 108 * s, ang0 = Math.atan2(-80, -70);
+  ctx.save();
+  ctx.translate(px - Math.cos(ang0) * L, py - Math.sin(ang0) * L);
+  ctx.rotate(ang0 + gavel.swing);
+  const hg = ctx.createLinearGradient(0, -6 * s, 0, 6 * s);
+  hg.addColorStop(0, '#7a4a2a'); hg.addColorStop(0.5, '#a96d3f'); hg.addColorStop(1, '#5a341c');
+  ctx.fillStyle = hg; roundRect(-8 * s, -5 * s, L, 10 * s, 4 * s); ctx.fill();
+  ctx.fillStyle = '#3a2112'; roundRect(-14 * s, -7 * s, 16 * s, 14 * s, 6 * s); ctx.fill();
+  const hw = 38 * s, hl = 92 * s;
+  const head = ctx.createLinearGradient(L - hw / 2, 0, L + hw / 2, 0);
+  const tier = lvl >= 12 ? ['#c9c9cf', '#f4f4f8', '#77777f'] : lvl >= 6 ? ['#2b1a10', '#5a3520', '#1a0f08'] : ['#6b3f22', '#a8693b', '#4a2a15'];
+  head.addColorStop(0, tier[0]); head.addColorStop(0.45, tier[1]); head.addColorStop(1, tier[2]);
+  ctx.fillStyle = head; roundRect(L - hw / 2, -hl / 2, hw, hl, 8 * s); ctx.fill();
+  ctx.fillStyle = '#d6aa4c';
+  ctx.fillRect(L - hw / 2, -hl / 2 + 12 * s, hw, 5 * s); ctx.fillRect(L - hw / 2, hl / 2 - 17 * s, hw, 5 * s);
+  ctx.restore();
+}
+function drawTool(t) {
+  if (!gavel.seen) { const r = bookRect(); gavel.x = r.cx + r.w * 0.28; gavel.y = r.cy - r.h * 0.05; }
+  const wid = weapon().id;
+  if (wid === 'gavel') return drawGavel();
+  const x = gavel.x, y = gavel.y, k = toolKick, lvl = G.power;
+  const s = 0.9 + Math.min(0.4, lvl * 0.03);
+  ctx.save(); ctx.translate(x, y);
+  if (wid === 'fist') {
+    const sc = s * (1 - 0.18 * k);
+    ctx.rotate(-0.3 + k * 0.15); ctx.scale(sc, sc);
+    const red = lvl >= 12 ? ['#f3d27a', '#c99a2e', '#8a6516'] : ['#e5473a', '#b8281d', '#7a1710'];
+    ctx.fillStyle = '#efe6d6'; roundRect(-20, 22, 46, 30, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(-20, 30, 46, 3); ctx.fillRect(-20, 40, 46, 3);
+    const g = ctx.createRadialGradient(-10, -14, 4, 0, 0, 46);
+    g.addColorStop(0, red[0]); g.addColorStop(0.6, red[1]); g.addColorStop(1, red[2]);
+    ctx.fillStyle = g; roundRect(-34, -34, 68, 62, 28); ctx.fill();
+    ctx.fillStyle = red[2]; roundRect(-42, -4, 28, 28, 14); ctx.fill();
+    ctx.fillStyle = red[1]; roundRect(-40, -2, 24, 23, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-18, -2); ctx.quadraticCurveTo(4, 6, 26, -2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(-8, -20, 14, 7, -0.4, 0, Math.PI * 2); ctx.fill();
+  } else if (wid === 'knife') {
+    ctx.rotate(-0.85 + (drag && drag.ang != null ? Math.sin(drag.ang) * 0.15 : 0) - k * 0.1);
+    ctx.scale(s, s);
+    const bg = ctx.createLinearGradient(0, -12, 0, 8);
+    bg.addColorStop(0, '#f6f7f9'); bg.addColorStop(0.5, '#b9bec6'); bg.addColorStop(1, '#6f747c');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(30, -14, 78, -12); ctx.lineTo(78, 6); ctx.lineTo(10, 3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2, 1); ctx.lineTo(78, 5); ctx.stroke();
+    ctx.fillStyle = '#8c8f95'; ctx.fillRect(78, -14, 7, 22);
+    ctx.fillStyle = '#2a1a10'; roundRect(85, -10, 52, 15, 6); ctx.fill();
+    ctx.fillStyle = '#c9c2b4';
+    for (const rx of [96, 110, 124]) { ctx.beginPath(); ctx.arc(rx, -2.5, 2.2, 0, Math.PI * 2); ctx.fill(); }
+  } else {
+    const open = 0.08 + 0.42 * (1 - k);
+    ctx.rotate(-0.8); ctx.scale(s, s);
+    for (const sd of [-1, 1]) {
+      ctx.save(); ctx.translate(52, 0); ctx.rotate(sd * open / 2); ctx.translate(-52, 0);
+      const bg = ctx.createLinearGradient(0, -6, 0, 6);
+      bg.addColorStop(0, '#eef0f3'); bg.addColorStop(1, '#8a9099');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(56, -sd - 6); ctx.lineTo(56, -sd + 6); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#e0592f'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(58, 0); ctx.lineTo(84, -sd * 12); ctx.stroke();
+      ctx.lineWidth = 6; ctx.beginPath(); ctx.ellipse(98, -sd * 17, 15, 10, -sd * 0.4, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#4a4d52'; ctx.beginPath(); ctx.arc(52, 0, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawParts() {
+  for (const p of parts) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p.life * 1.5);
+    ctx.translate(p.x, p.y); ctx.rotate(p.r);
+    const fx = Math.cos(p.flip); ctx.scale(fx, 1);
+    const c = Math.round(235 * p.shade * (0.75 + 0.25 * Math.abs(fx)));
+    ctx.fillStyle = `rgb(${c},${Math.round(c * 0.95)},${Math.round(c * 0.84)})`;
+    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    ctx.fillStyle = 'rgba(40,30,20,0.4)';
+    if (p.st) ctx.fillRect(-0.5, -p.h / 2 + 3, 1, p.h - 6);
+    else for (let ly = -p.h / 2 + 4; ly < p.h / 2 - 2; ly += 3.5) ctx.fillRect(-p.w / 2 + 3, ly, p.w - 6, 1);
+    ctx.restore();
+  }
+}
+function drawFloats() {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of floats) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.life * 1.6));
+    ctx.translate(f.x, f.y);
+    const sc = f.kind === 'crit' ? 1 + (f.s - 1) * Math.max(0, (f.life - 0.75) * 4) : 1;
+    ctx.scale(sc, sc);
+    if (f.kind === 'art') {
+      ctx.font = `700 ${f.size}px "Noto Serif KR", serif`;
+      const tw = Math.min(ctx.measureText(f.text).width, W - 40);
+      ctx.fillStyle = 'rgba(239,229,207,0.94)'; ctx.fillRect(-tw / 2 - 10, -f.size * 0.9, tw + 20, f.size * 1.8);
+      ctx.fillStyle = '#2a1f18'; ctx.fillText(f.text, 0, 1, W - 40);
+    } else if (f.kind === 'crit') {
+      ctx.rotate(-0.08);
+      ctx.font = `400 ${f.size}px "Black Han Sans", sans-serif`;
+      ctx.lineWidth = 6; ctx.strokeStyle = '#1a0806'; ctx.strokeText(f.text, 0, 0, W - 24);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, 0, 0, W - 24);
+    } else {
+      ctx.font = f.kind === 'ui' ? `600 ${f.size}px "IBM Plex Sans KR", sans-serif` : `900 ${f.size}px "Noto Serif KR", serif`;
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(15,10,8,0.85)'; ctx.strokeText(f.text, 0, 0, W - 32);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, 0, 0, W - 32);
+    }
+    ctx.restore();
+  }
+}
+function drawStamp() {
+  if (!stamp) return;
+  const k = Math.min(1, stamp.t / 0.18), sc = 2.4 - 1.4 * k;
+  const size = Math.min(W, H - TB()) * 0.42, cy = TB() + (H - TB()) / 2;
+  ctx.save(); ctx.translate(W / 2, cy); ctx.rotate(-0.2); ctx.scale(sc, sc);
+  ctx.globalAlpha = 0.25 + 0.7 * k;
+  ctx.strokeStyle = '#c8392b'; ctx.lineWidth = size * 0.06;
+  roundRect(-size / 2, -size / 2.6, size, size / 1.3, size * 0.08); ctx.stroke();
+  ctx.lineWidth = size * 0.02;
+  roundRect(-size / 2 + size * 0.07, -size / 2.6 + size * 0.07, size - size * 0.14, size / 1.3 - size * 0.14, size * 0.05); ctx.stroke();
+  ctx.fillStyle = '#c8392b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `400 ${size * 0.38}px "Black Han Sans", sans-serif`;
+  ctx.fillText(stamp.text, 0, size * 0.02);
+  ctx.restore();
+}
+function drawHud(t) {
+  const tb = TB();
+  ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+  const m = comboMult(), live = performance.now() - lastHit < 650 && combo > 1;
+  ctx.font = '600 12px "IBM Plex Sans KR", sans-serif'; ctx.fillStyle = 'rgba(244,236,220,0.6)';
+  ctx.fillText(`최고 콤보 ${G.best}`, 12, tb + 10);
+  if (live) {
+    const fs = 26 + Math.min(16, combo * 0.25);
+    ctx.font = `400 ${fs}px "Black Han Sans", sans-serif`;
+    ctx.fillStyle = m >= 2 ? '#ffd36b' : '#f4ecdc';
+    ctx.fillText(`${combo} 콤보`, 12, tb + 28);
+    ctx.font = '600 12px "IBM Plex Sans KR", sans-serif'; ctx.fillStyle = '#f2c784';
+    ctx.fillText(`배율 ×${m.toFixed(2)}`, 14, tb + 30 + fs);
+  }
+  ctx.textAlign = 'right';
+  if (G.elapsed < G.feverUntil && G.mode === 'play') {
+    ctx.font = '400 22px "Black Han Sans", sans-serif'; ctx.fillStyle = '#ffd36b';
+    ctx.fillText(`피버 ${(G.feverUntil - G.elapsed).toFixed(1)}초`, W - 12, tb + 10);
+    ctx.font = '600 11px "IBM Plex Sans KR", sans-serif'; ctx.fillText('전부 치명타 · 교수님 판서 집중', W - 12, tb + 38);
+  } else if (G.elapsed < G.slowUntil && G.mode === 'play') {
+    ctx.font = '400 20px "Black Han Sans", sans-serif'; ctx.fillStyle = '#9fc3ff';
+    ctx.fillText(`손 저림 ${(G.slowUntil - G.elapsed).toFixed(1)}초`, W - 12, tb + 10);
+  } else if (G.auto) {
+    ctx.font = '600 12px "IBM Plex Sans KR", sans-serif'; ctx.fillStyle = 'rgba(244,236,220,0.6)';
+    ctx.fillText(`스터디원 ${G.auto}명 ${watching() ? '얼음' : '타격 중'}`, W - 12, tb + 10);
+  }
+  if (G.mode === 'play' && (watching() || prof.state === 'turn')) {
+    ctx.textAlign = 'center';
+    ctx.font = '400 20px "Black Han Sans", sans-serif';
+    ctx.lineWidth = 5; ctx.strokeStyle = '#1a0806';
+    ctx.strokeText('교수님이 보고 있다 · 손 떼!', W / 2, H - 34);
+    ctx.fillStyle = '#ff7a5c'; ctx.fillText('교수님이 보고 있다 · 손 떼!', W / 2, H - 34);
+  } else if (G.mode === 'play' && prof.state === 'warn') {
+    ctx.textAlign = 'center'; ctx.font = '600 13px "IBM Plex Sans KR", sans-serif';
+    ctx.fillStyle = '#ffd36b'; ctx.fillText('교수님이 돌아볼 것 같다…', W / 2, H - 28);
+  }
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = now / 1000;
+  if (G.mode === 'play' || G.mode === 'quiz') {
+    G.elapsed += dt;
+    if (G.elapsed >= TOTAL) { G.elapsed = TOTAL; endGame('time'); }
+  }
+  profUpdate(dt);
+  if (G.mode === 'quiz' && quiz && !quiz.done) {
+    quiz.left -= dt;
+    const bar = $('qbar'); if (bar) bar.style.width = Math.max(0, quiz.left / 10 * 100) + '%';
+    if (quiz.left <= 0) answerQuiz(null);
+  }
+  maybeQuiz();
+  if (book.enter < 1) book.enter = Math.min(1, book.enter + dt * 2.2);
+  book.squash *= Math.pow(0.0005, dt); book.wob *= Math.pow(0.002, dt);
+  gavel.swing += (0.5 - gavel.swing) * Math.min(1, dt * 12);
+  toolKick = Math.max(0, toolKick - dt * 7);
+  shake *= Math.pow(0.002, dt); flash = Math.max(0, flash - dt * 4); redFlash = Math.max(0, redFlash - dt * 1.5);
+  if (now - lastHit > 650 && combo > 0) combo = 0;
+  if (G.auto && canHit() && !watching()) {
+    autoAcc += autoPerSec(G.auto, G.power) * dt * (G.elapsed < G.slowUntil ? 0.5 : 1);
+    autoTimer += dt;
+    if (autoTimer >= 0.4) {
+      autoTimer = 0;
+      const d = Math.floor(autoAcc); autoAcc -= d;
+      if (d > 0) {
+        const r = bookRect(), c = polyCentroid(book.poly);
+        damage(d, r.cx + (c[0] + (Math.random() - 0.5) * 0.4) * r.w, r.cy + (c[1] + (Math.random() - 0.5) * 0.4) * r.h, false, false);
+      }
+    }
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.vy += 0.28; p.vx *= 0.985; p.vy *= 0.985;
+    if (p.vy > 2.2) p.vy = 2.2 + (p.vy - 2.2) * 0.9;
+    p.x += p.vx; p.y += p.vy; p.r += p.vr; p.flip += p.vf; p.vx += Math.sin(p.flip) * 0.12;
+    p.life -= p.decay;
+    if (p.life <= 0 || p.y > H + 40) parts.splice(i, 1);
+  }
+  for (let i = chunks.length - 1; i >= 0; i--) {
+    const c = chunks[i]; c.vy += 0.35; c.x += c.vx; c.y += c.vy; c.r += c.vr;
+    if (c.y > H + 200) chunks.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i]; f.y += f.vy; f.vy *= 0.97; f.life -= f.decay;
+    if (f.life <= 0) floats.splice(i, 1);
+  }
+  if (transition) { transition.t += dt; if (stamp) stamp.t += dt; if (transition.t > 2.0) nextBook(); }
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const sk = reduceMotion ? 0 : shake;
+  ctx.translate((Math.random() - 0.5) * sk, (Math.random() - 0.5) * sk);
+  drawRoom(t);
+  drawProf(t);
+  drawDesk();
+  if (!transition && G.mode !== 'over') drawBook(bookRect(), t);
+  drawChunks();
+  drawParts();
+  drawStamp();
+  drawFloats();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (G.elapsed < G.feverUntil && G.mode === 'play') { ctx.fillStyle = `rgba(255,200,80,${0.08 + Math.sin(t * 12) * 0.04})`; ctx.fillRect(0, 0, W, H); }
+  if (G.elapsed < G.slowUntil && G.mode === 'play') { ctx.fillStyle = 'rgba(90,140,220,0.1)'; ctx.fillRect(0, 0, W, H); }
+  if (flash > 0) { ctx.fillStyle = `rgba(255,236,200,${Math.min(0.35, flash * 0.25)})`; ctx.fillRect(0, 0, W, H); }
+  if (G.mode === 'play' && watching() || redFlash > 0) {
+    const a = Math.max(redFlash * 0.5, watching() ? 0.28 : 0);
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+    vg.addColorStop(0, 'rgba(200,40,30,0)'); vg.addColorStop(1, `rgba(200,40,30,${a})`);
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+  drawHud(t);
+  if (!transition && G.mode === 'play') drawTool(t);
+  renderUI(false);
+  requestAnimationFrame(frame);
+}
+
+resetG();
+newBook();
+syncMute();
+setWeapon(cfg.weapon, false);
+renderUI(true);
+showTitle();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
