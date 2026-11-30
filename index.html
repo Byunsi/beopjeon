@@ -1047,7 +1047,7 @@ function drawProf(t) {
   // warning mark
   if (prof.state === 'warn' && G.mode === 'play') {
     const p = 1 + Math.sin(t * 30) * 0.08;
-    ctx.save(); ctx.translate(x, base - 168 * u); ctx.scale(p, p);
+    ctx.save(); ctx.translate(x - 34 * u, Math.max(18, base - 146 * u)); ctx.scale(p * 1.15, p * 1.15);
     ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2a1f18'; ctx.font = '400 20px "Black Han Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('!', 0, 1);
@@ -1057,7 +1057,7 @@ function drawProf(t) {
   if (prof.sayT > 0 && prof.say) {
     ctx.font = '600 13px "IBM Plex Sans KR", sans-serif';
     const tw = Math.min(ctx.measureText(prof.say).width, x - 50);
-    const bx = Math.max(8, x - 30 * u - tw - 22), by = Math.max(6, base - 150 * u);
+    const bx = Math.max(8, x - 34 * u - tw - 46), by = Math.max(6, base - 150 * u);
     ctx.globalAlpha = Math.min(1, prof.sayT * 3);
     ctx.fillStyle = '#f7f1e3'; roundRect(bx, by, tw + 20, 28, 8); ctx.fill();
     ctx.beginPath(); ctx.moveTo(bx + tw + 14, by + 10); ctx.lineTo(bx + tw + 30, by + 16); ctx.lineTo(bx + tw + 14, by + 20); ctx.fill();
