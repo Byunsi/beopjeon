@@ -1024,7 +1024,7 @@ ov.addEventListener('click', e => {
 });
 function showTitle() {
   const lv = L(), w = who();
-  const lvBtns = LEVELS.map(l => `<button type="button" class="lv" data-act="lv" data-lv="${l.id}" aria-pressed="${l.id === lv.id}">${l.name}<small>${l.tag}${cfg.best[l.id] != null ? ` · 내 최고 ${letter(cfg.best[l.id])}` : ''}</small></button>`).join('');
+  const lvBtns = LEVELS.map(l => `<button type="button" class="lv" data-act="lv" data-lv="${l.id}" aria-pressed="${l.id === lv.id}">${l.name}<small>${l.tag}</small></button>`).join('');
   const intro = lv.exam
     ? `${lv.name} 시간입니다. 감독관 ${lv.count}명이 시험장 앞을 돌아다니는 동안 몰래 기본6법을 전부 부수세요.${lv.count > 1 ? ' 감독관마다 따로 돌아봅니다.' : ''}`
     : '교수님이 칠판에 판서하는 동안 몰래 기본6법을 전부 부수세요.';
