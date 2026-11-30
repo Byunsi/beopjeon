@@ -210,7 +210,10 @@ canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
 .up:active:not(:disabled) { transform: translateY(1px); }
 .up:disabled { cursor: not-allowed; opacity: 0.5; }
 .up .nm { font-weight: 600; font-size: 0.84rem; display: flex; justify-content: space-between; gap: 6px; }
-.up .nm span { color: var(--gold); font-variant-numeric: tabular-nums; font-size: 0.75rem; }
+.up .nm .ulv { color: var(--gold); font-variant-numeric: tabular-nums; font-size: 0.75rem; }
+.up .nm b { font-weight: 600; }
+.up kbd { display: none; margin-left: 5px; font: 600 0.62rem var(--f-ui); color: var(--ink-dim); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; vertical-align: 1px; }
+@media (hover: hover) and (pointer: fine) { .up kbd { display: inline-block; } }
 .up .ef { font-size: 0.7rem; color: var(--ink-dim); overflow-wrap: anywhere; }
 .up .cost { font-family: var(--f-serif); font-weight: 700; font-size: 0.82rem; color: var(--paper); font-variant-numeric: tabular-nums; }
 .up.max .cost { color: var(--gold); }
@@ -344,9 +347,9 @@ const WEAPONS = [
   { id: 'gavel', name: '판사봉', desc: '탭 · 구기기', mode: 'tap', mult: 1 },
 ];
 const UPS = [
-  { id: 'power', name: '무기 강화', base: 20, mult: 2.2, max: 30, effect: l => { const nt = TIER_LV.find(m => m > l); return `한 번에 ${clickBase(l)}쪽` + (nt != null ? ` · Lv.${nt} 진화` : ' · 최종 진화'); } },
-  { id: 'auto', name: '스터디원 모집', base: 60, mult: 2.4, max: 20, effect: l => l ? `초당 ${fmt(autoPerSec(l, G.power))}쪽 · 눈치 빠름` : '감시당할 땐 멈춤' },
-  { id: 'crit', name: '형광펜 칠하기', base: 40, mult: 2.6, max: 12, effect: l => `치명타 ${Math.round(critChance(l) * 100)}% · 5배` },
+  { id: 'power', key: 'Q', name: '무기 강화', base: 20, mult: 2.2, max: 30, effect: l => { const nt = TIER_LV.find(m => m > l); return `한 번에 ${clickBase(l)}쪽` + (nt != null ? ` · Lv.${nt} 진화` : ' · 최종 진화'); } },
+  { id: 'auto', key: 'W', name: '스터디원 모집', base: 60, mult: 2.4, max: 20, effect: l => l ? `초당 ${fmt(autoPerSec(l, G.power))}쪽 · 눈치 빠름` : '감시당할 땐 멈춤' },
+  { id: 'crit', key: 'E', name: '형광펜 칠하기', base: 40, mult: 2.6, max: 12, effect: l => `치명타 ${Math.round(critChance(l) * 100)}% · 5배` },
 ];
 const clickBase = l => 2 + 2 * l + Math.floor(l * l * 0.3);
 const autoPerSec = (a, p) => a * (2 + p);
@@ -545,7 +548,8 @@ const TB = () => Math.max(110, Math.min(H * 0.3, 180));
 UPS.forEach(u => {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'up'; b.id = 'up-' + u.id;
-  b.innerHTML = `<div class="nm">${u.name}<span></span></div><div class="ef"></div><div class="cost"></div>`;
+  b.innerHTML = `<div class="nm"><b>${u.name}<kbd>${u.key}</kbd></b><span class="ulv"></span></div><div class="ef"></div><div class="cost"></div>`;
+  b.setAttribute('aria-keyshortcuts', u.key);
   b.addEventListener('click', () => buy(u));
   $('shop').appendChild(b); u.el = b;
 });
@@ -608,7 +612,7 @@ function renderUI(force) {
   $('pages').textContent = fmt(G.pages);
   UPS.forEach(u => {
     const l = G[u.id], max = l >= u.max, c = costOf(u, l);
-    u.el.querySelector('.nm span').textContent = 'Lv.' + l;
+    u.el.querySelector('.nm .ulv').textContent = 'Lv.' + l;
     u.el.querySelector('.ef').textContent = u.effect(l);
     u.el.querySelector('.cost').textContent = max ? '최고 단계' : fmt(c) + '장';
     u.el.classList.toggle('max', max);
@@ -1497,6 +1501,8 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (G.mode !== 'play') return;
+  const up = { KeyQ: 'power', KeyW: 'auto', KeyE: 'crit' }[e.code];
+  if (up && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); buy(UPS.find(u => u.id === up)); return; }
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= WEAPONS.length && !e.repeat) { setWeapon(WEAPONS[n - 1].id, true); return; }
   if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
