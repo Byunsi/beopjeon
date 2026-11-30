@@ -141,6 +141,12 @@ canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
 .lbt td.gr { font-family: var(--f-display); color: var(--seal); }
 .lbt tr.me td { background: rgba(214, 170, 76, 0.28); }
 .lbt .r { text-align: right; }
+.hof { border: 2px solid var(--seal); border-radius: 6px; padding: 8px 10px; display: grid; gap: 2px; margin-bottom: 10px; background: rgba(200, 57, 43, 0.06); }
+.hof-k, .today-k { font: 600 0.7rem var(--f-ui); letter-spacing: 0.1em; color: var(--seal); }
+.today-k { margin-bottom: 2px; }
+.hof-v { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.hof-g { font: 400 1.3rem var(--f-display); color: var(--seal); flex: none; }
+.hof-n { font: 700 1rem var(--f-serif); overflow-wrap: anywhere; min-width: 0; }
 .btn:focus-visible, .ox button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 .qtimer { height: 6px; background: rgba(0, 0, 0, 0.12); border-radius: 3px; overflow: hidden; }
 .qtimer div { height: 100%; background: var(--seal); width: 100%; }
@@ -347,19 +353,61 @@ function lbHeaders(extra) {
   if (LB.key.startsWith('eyJ')) h.Authorization = 'Bearer ' + LB.key;
   return h;
 }
-async function lbFetch(level) {
-  const q = `${LB.url}/rest/v1/leaderboard?select=nickname,gpa,grade,progress,caught,clear_sec&level=eq.${encodeURIComponent(level)}&order=gpa.desc,progress.desc,clear_sec.asc.nullslast&limit=30`;
-  const r = await fetch(q, { headers: lbHeaders() });
+// Daily board resets at midnight Korea time (UTC+9); the all-time best per difficulty never resets.
+const KST = 9 * 3600e3;
+function dayStartKST(now) {
+  const k = new Date((now || Date.now()) + KST);
+  return Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - KST;
+}
+const LB_COLS = 'select=nickname,gpa,grade,progress,caught,clear_sec,created_at';
+const LB_ORDER = 'order=gpa.desc,progress.desc,clear_sec.asc.nullslast,created_at.asc';
+async function lbGet(q) {
+  const r = await fetch(`${LB.url}/rest/v1/scores?${LB_COLS}&${q}&${LB_ORDER}`, { headers: lbHeaders() });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
+}
+async function lbFetch(level) {
+  const lv = `level=eq.${encodeURIComponent(level)}`;
+  const since = new Date(dayStartKST()).toISOString();
+  const [today, best] = await Promise.all([
+    lbGet(`${lv}&created_at=gte.${encodeURIComponent(since)}&limit=500`),
+    lbGet(`${lv}&limit=1`),
+  ]);
+  const seen = new Set(), rows = [];
+  for (const r of today) {
+    const k = String(r.nickname).trim().toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k); rows.push(r);
+    if (rows.length >= 30) break;
+  }
+  return { rows, best: best[0] || null };
+}
+function untilReset() {
+  const ms = dayStartKST() + 86400e3 - Date.now();
+  const h = Math.floor(ms / 3600e3), m = Math.floor((ms % 3600e3) / 60000);
+  return h ? `${h}시간 ${m}분` : `${m}분`;
 }
 async function lbSubmit(row) {
   const r = await fetch(`${LB.url}/rest/v1/scores`, { method: 'POST', headers: lbHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify(row) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
-function lbRender(box, rows, meName) {
+function lbRender(box, data, meName) {
+  const { rows, best } = data;
   box.textContent = '';
-  if (!rows.length) { const p = document.createElement('p'); p.className = 'small'; p.textContent = '아직 기록이 없어요. 첫 번째 주인공이 되어 보세요.'; box.appendChild(p); return; }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const hof = el('div', 'hof');
+  hof.appendChild(el('div', 'hof-k', '역대 최고 기록'));
+  if (best) {
+    const d = new Date(new Date(best.created_at).getTime() + KST);
+    const line = el('div', 'hof-v');
+    line.appendChild(el('b', 'hof-g', `${best.grade} ${Number(best.gpa).toFixed(2)}`));
+    line.appendChild(el('span', 'hof-n', String(best.nickname)));
+    hof.appendChild(line);
+    hof.appendChild(el('div', 'small', `진도 ${Math.round(Number(best.progress) * 100)}% · 적발 ${Number(best.caught)}회 · ${d.getUTCFullYear()}.${d.getUTCMonth() + 1}.${d.getUTCDate()}`));
+  } else hof.appendChild(el('div', 'small', '아직 기록이 없어요.'));
+  box.appendChild(hof);
+  box.appendChild(el('div', 'today-k', `오늘의 순위 · 자정 리셋까지 ${untilReset()}`));
+  if (!rows.length) { box.appendChild(el('p', 'small', '오늘은 아직 기록이 없어요. 첫 번째 주인공이 되어 보세요.')); return; }
   const t = document.createElement('table'); t.className = 'lbt';
   const head = t.insertRow();
   ['순위', '닉네임', '학점', '진도', '적발'].forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (i > 1) th.className = 'r'; head.appendChild(th); });
@@ -378,14 +426,14 @@ function lbRender(box, rows, meName) {
 async function lbLoad(box, level, meName) {
   box.textContent = '';
   const p = document.createElement('p'); p.className = 'small'; p.textContent = '순위표를 불러오는 중…'; box.appendChild(p);
-  try { const rows = await lbFetch(level); lbRender(box, rows, meName); return rows; }
+  try { const data = await lbFetch(level); lbRender(box, data, meName); return data; }
   catch (e) { p.textContent = '순위표를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.'; return null; }
 }
 function showBoard(level) {
   const lvl = level || L().id;
   const tabs = LEVELS.map(l => `<button type="button" class="lv" data-act="lbtab" data-lv="${l.id}" aria-pressed="${l.id === lvl}">${l.name}<small>${l.tag}</small></button>`).join('');
   showOverlay(`<div class="card">
-    <div class="eyebrow">명예의 전당 · 닉네임별 최고 기록</div>
+    <div class="eyebrow">명예의 전당 · 매일 밤 12시 리셋</div>
     <h2>순위표</h2>
     <div class="lvs" role="group" aria-label="난이도">${tabs}</div>
     <div class="lbbox" id="lbbox"></div>
@@ -409,10 +457,11 @@ async function submitScore() {
     await lbSubmit(row);
     G.submitted = true; cfg.nick = nick; saveCfg();
     inp.disabled = true;
-    const rows = await lbLoad($('lbbox'), L().id, nick);
-    if (rows) {
-      const i = rows.findIndex(r => String(r.nickname).toLowerCase() === nick.toLowerCase());
-      msg.textContent = i >= 0 ? `등록했어요. ${L().name} ${i + 1}위입니다.` : `등록했어요. 아직 상위 ${rows.length}위 밖이에요.`;
+    const data = await lbLoad($('lbbox'), L().id, nick);
+    if (data) {
+      const i = data.rows.findIndex(r => String(r.nickname).trim().toLowerCase() === nick.toLowerCase());
+      const isBest = data.best && String(data.best.nickname).trim().toLowerCase() === nick.toLowerCase() && Number(data.best.gpa) === row.gpa && Math.abs(Number(data.best.progress) - row.progress) < 0.001;
+      msg.textContent = (i >= 0 ? `등록했어요. 오늘 ${L().name} ${i + 1}위입니다.` : `등록했어요. 오늘 상위 ${data.rows.length}위 밖이에요.`) + (isBest ? ' 역대 최고 기록이에요!' : '');
     } else msg.textContent = '등록했어요.';
   } catch (e) {
     btn.disabled = false; msg.textContent = '등록하지 못했어요. 잠시 뒤 다시 눌러 주세요.';
