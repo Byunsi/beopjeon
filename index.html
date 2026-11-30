@@ -242,10 +242,10 @@ canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
 (() => {
 const TOTAL = 300;
 const LEVELS = [
-  { id: 'lecture', name: '본강의', tag: '쉬움', exam: false, back: [3.2, 7.5], warn: [0.9, 0.55], fake: 0.22, look: [1.3, 2.6], maxCaught: 4, pen: 0.5, hp: 1, cost: 1, quizT: 10, speed: 0 },
-  { id: 'mid', name: '중간고사', tag: '보통', exam: true, back: [2.6, 6], warn: [0.75, 0.45], fake: 0.28, look: [1.5, 2.8], maxCaught: 4, pen: 0.6, hp: 1.15, cost: 1.1, quizT: 8, speed: 45 },
-  { id: 'final', name: '기말고사', tag: '어려움', exam: true, back: [2, 5], warn: [0.6, 0.35], fake: 0.32, look: [1.6, 3.0], maxCaught: 3, pen: 0.7, hp: 1.3, cost: 1.2, quizT: 7, speed: 60 },
-  { id: 'bar', name: '변호사시험', tag: '지옥', exam: true, back: [1.5, 4], warn: [0.45, 0.25], fake: 0.38, look: [1.8, 3.2], maxCaught: 2, pen: 1.0, hp: 1.45, cost: 1.3, quizT: 6, speed: 75 },
+  { id: 'lecture', name: '본강의', tag: '쉬움', exam: false, count: 1, back: [3.2, 7.5], warn: [0.9, 0.55], fake: 0.22, look: [1.3, 2.6], maxCaught: 4, pen: 0.5, hp: 1, cost: 1, quizT: 10, speed: 0 },
+  { id: 'mid', name: '중간고사', tag: '보통', exam: true, count: 1, back: [2.6, 6], warn: [0.75, 0.45], fake: 0.28, look: [1.5, 2.8], maxCaught: 4, pen: 0.6, hp: 1.15, cost: 1.1, quizT: 8, speed: 45 },
+  { id: 'final', name: '기말고사', tag: '어려움', exam: true, count: 2, back: [2.6, 6], warn: [0.75, 0.45], fake: 0.28, look: [1.5, 2.8], maxCaught: 3, pen: 0.7, hp: 1.3, cost: 1.2, quizT: 7, speed: 45 },
+  { id: 'bar', name: '변호사시험', tag: '지옥', exam: true, count: 3, back: [2.6, 6], warn: [0.75, 0.45], fake: 0.28, look: [1.5, 2.8], maxCaught: 2, pen: 1.0, hp: 1.45, cost: 1.3, quizT: 6, speed: 45 },
 ];
 const L = () => LEVELS.find(l => l.id === cfg.level) || LEVELS[0];
 const isExam = () => L().exam;
@@ -642,17 +642,35 @@ function splitPoly(P, a, b) {
 }
 
 // ---------- professor ----------
-const prof = { state: 'back', t: 0, dur: 5, fake: false, caughtThis: false, say: '', sayT: 0, angry: 0, write: 0, chalkT: 0, x: 0.76, dir: 1, tx: 0.5 };
+const SUITS = ['#2e3a4d', '#4a3a2c', '#33463a'];
+const mkProf = i => ({ state: 'back', t: 0, dur: 99, fake: false, caughtThis: false, say: '', sayT: 0, angry: 0, write: 0, chalkT: 0, x: 0.76, dir: 1, tx: 0.5, suit: SUITS[i % SUITS.length] });
+let profs = [mkProf(0)];
+let prof = profs[0]; // the watcher being updated or drawn right now
+let catcher = null;
 function profSet(s, d) { prof.state = s; prof.t = 0; prof.dur = d; }
 const diff = () => Math.min(1, G.elapsed / TOTAL);
 const nextBack = () => rand(L().back[0], L().back[1]) * (1 - 0.4 * diff());
 function say(text, dur) { prof.say = text; prof.sayT = dur; }
-function watching() { return prof.state === 'look' || (prof.state === 'turn' && prof.t > prof.dur * 0.5); }
+const watchOne = p => p.state === 'look' || (p.state === 'turn' && p.t > p.dur * 0.5);
+function watching() { return profs.some(watchOne); }
+function startWatchers(first) {
+  profs.forEach((p, i) => { p.state = 'back'; p.t = 0; p.dur = first + i * rand(1.6, 3.2); p.angry = 0; p.sayT = 0; p.caughtThis = false; });
+}
 function placeProf() {
-  if (isExam()) { prof.x = 0.5; prof.tx = rand(0.15, 0.85); prof.dir = prof.tx > prof.x ? 1 : -1; }
-  else { prof.x = 0.76; prof.dir = 1; }
+  const n = L().count || 1, write = profs[0].write;
+  profs = Array.from({ length: n }, (_, i) => mkProf(i));
+  profs[0].write = write;
+  profs.forEach((p, i) => {
+    if (isExam()) { p.x = (i + 1) / (n + 1); p.tx = rand(0.12, 0.88); p.dir = p.tx > p.x ? 1 : -1; }
+    else { p.x = 0.76; p.dir = 1; }
+  });
+  prof = profs[0];
 }
 function profUpdate(dt) {
+  for (const p of profs) { prof = p; profUpdateOne(dt); }
+  prof = profs[0];
+}
+function profUpdateOne(dt) {
   if (prof.sayT > 0) prof.sayT -= dt;
   prof.angry = Math.max(0, prof.angry - dt);
   if (G.mode !== 'play') { if (G.mode === 'title') prof.write += dt; return; }
@@ -690,7 +708,9 @@ function profUpdate(dt) {
 }
 let redFlash = 0;
 function checkCaught() {
-  if (!watching() || prof.caughtThis) return;
+  const c = profs.find(p => watchOne(p) && !p.caughtThis);
+  if (!c) return;
+  prof = c; catcher = c;
   prof.caughtThis = true; G.caught++; prof.angry = 2.4;
   if (prof.state === 'look') prof.dur += 1.0;
   say(pick(isExam() ? EXAM_CAUGHT : CAUGHT_LINES), 2.2);
@@ -894,7 +914,7 @@ function nextBook() {
 // ---------- quiz ----------
 let quiz = null;
 function maybeQuiz() {
-  if (G.mode === 'play' && G.elapsed >= G.nextQuiz && prof.state === 'back' && !transition && G.elapsed > G.feverUntil && TOTAL - G.elapsed > 12) openQuiz();
+  if (G.mode === 'play' && G.elapsed >= G.nextQuiz && profs.every(p => p.state === 'back') && !transition && G.elapsed > G.feverUntil && TOTAL - G.elapsed > 12) openQuiz();
 }
 function openQuiz() {
   if (!G.deck.length) G.deck = shuffle(QUIZ.slice());
@@ -930,7 +950,7 @@ function closeQuiz(q, ok) {
   if (ok) { G.feverUntil = G.elapsed + 5; float(W / 2, TB() + 40, '피버 타임! 지금 몰아치세요', 24, '#ffd36b', 'ui'); }
   else { G.slowUntil = G.elapsed + 5; float(W / 2, TB() + 40, '손 저림 · 5초간 공격력 ½', 20, '#9fc3ff', 'ui'); }
   G.nextQuiz = G.elapsed + rand(30, 40);
-  profSet('back', ok ? 5.5 : nextBack());
+  startWatchers(ok ? 5.5 : nextBack());
   lastHit = 0;
 }
 
@@ -944,7 +964,7 @@ function hideOverlay() { ov.hidden = true; ov.innerHTML = ''; try { cv.focus({ p
 ov.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
-  if (act === 'lv') { cfg.level = a.dataset.lv; saveCfg(); resetG(); newBook(); placeProf(); profSet('back', 99); renderUI(true); showTitle(); const f = ov.querySelector(`[data-lv="${cfg.level}"]`); if (f) f.focus({ preventScroll: true }); return; }
+  if (act === 'lv') { cfg.level = a.dataset.lv; saveCfg(); resetG(); newBook(); placeProf(); renderUI(true); showTitle(); const f = ov.querySelector(`[data-lv="${cfg.level}"]`); if (f) f.focus({ preventScroll: true }); return; }
   if (act === 'start') startGame();
   else if (act === 'board') showBoard();
   else if (act === 'lbtab') { ov.querySelectorAll('[data-act="lbtab"]').forEach(b => b.setAttribute('aria-pressed', String(b === a))); lbLoad($('lbbox'), a.dataset.lv, cfg.nick); }
@@ -957,7 +977,7 @@ function showTitle() {
   const lv = L(), w = who();
   const lvBtns = LEVELS.map(l => `<button type="button" class="lv" data-act="lv" data-lv="${l.id}" aria-pressed="${l.id === lv.id}">${l.name}<small>${l.tag}${cfg.best[l.id] != null ? ` · 최고 ${letter(cfg.best[l.id])}` : ''}</small></button>`).join('');
   const intro = lv.exam
-    ? `${lv.name} 시간입니다. 감독관이 시험장 앞을 돌아다니는 동안 몰래 기본6법을 전부 부수세요.`
+    ? `${lv.name} 시간입니다. 감독관 ${lv.count}명이 시험장 앞을 돌아다니는 동안 몰래 기본6법을 전부 부수세요.${lv.count > 1 ? ' 감독관마다 따로 돌아봅니다.' : ''}`
     : '교수님이 칠판에 판서하는 동안 몰래 기본6법을 전부 부수세요.';
   const tell = lv.exam
     ? '발소리가 멈추고 「!」가 뜨면 곧 돌아봅니다. 시계만 보고 다시 걸을 때도 있습니다.'
@@ -983,7 +1003,7 @@ function startGame() {
   resetG();
   newBook();
   parts.length = 0; floats.length = 0; chunks.length = 0; transition = null; stamp = null; combo = 0; lastHit = 0;
-  profSet('back', 4.5); prof.angry = 0; prof.sayT = 0; placeProf();
+  placeProf(); startWatchers(4.5);
   G.mode = 'play';
   hideOverlay();
   say(isExam() ? '시험 시작합니다. 휴대전화 꺼 주세요.' : '자, 오늘은 헌법부터 시작하지.', 2.2);
@@ -996,6 +1016,7 @@ function endGame(reason) {
   const v = gpa();
   const k = L().id;
   if (cfg.best[k] == null || v > cfg.best[k]) { cfg.best[k] = v; saveCfg(); }
+  if (reason === 'caught') { prof = catcher || profs[0]; }
   if (reason === 'caught') say(isExam() ? '퇴실 조치합니다.' : '당장 나가게!', 3);
   setTimeout(showResult, reason === 'time' ? 300 : 1100);
   renderUI(true);
@@ -1130,7 +1151,7 @@ function drawRoom(t) {
   // chalk lecture, written out as the professor writes
   const bk = BOOKS[Math.min(G.idx, BOOKS.length - 1)], lv = L();
   const lines = !lv.exam ? bk.board : [lv.id === 'bar' ? '제16회 변호사시험' : `2026학년도 2학기 ${lv.name}`, `현재 과목: ${bk.name}`, '부정행위 적발 시 시험 무효'];
-  let budget = lv.exam ? 999 : Math.floor(prof.write * 6);
+  let budget = lv.exam ? 999 : Math.floor(profs[0].write * 6);
   const fs = Math.max(14, Math.min(24, bh / 3.9));
   ctx.font = `${fs}px "Nanum Pen Script", cursive`;
   ctx.fillStyle = 'rgba(240,240,228,0.9)'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -1143,6 +1164,10 @@ function drawRoom(t) {
   ctx.fillStyle = '#241b15'; ctx.fillRect(0, tb - 6, W, 6);
 }
 function drawProf(t) {
+  for (const p of profs) { prof = p; drawOneProf(t); }
+  prof = profs[0];
+}
+function drawOneProf(t) {
   const tb = TB(), u = tb / 165, x = W * prof.x, base = tb - 2;
   let view = 'back', sx = 1;
   if (prof.state === 'turn') { const p = prof.t / prof.dur; sx = Math.abs(Math.cos(p * Math.PI)); view = p < 0.5 ? 'back' : 'front'; }
@@ -1242,7 +1267,7 @@ function drawProf(t) {
   }
 }
 function drawProctor(x, base, u, view, sx, t) {
-  const skin = '#e8c4a0', suit = '#2e3a4d', suitD = '#232d3c', pants = '#1f232b', hair = '#1c1a18', band = '#f0c83a';
+  const skin = '#e8c4a0', suit = prof.suit, suitD = shadeHex(prof.suit, -14), pants = '#1f232b', hair = '#1c1a18', band = '#f0c83a';
   const walking = prof.state === 'back' && G.mode === 'play';
   const ph = walking ? t * 9 : 0;
   const mad = prof.angry > 0 || (G.mode === 'over' && G.reason === 'caught');
@@ -1612,14 +1637,14 @@ function drawHud(t) {
     ctx.font = '600 12px "IBM Plex Sans KR", sans-serif'; ctx.fillStyle = 'rgba(244,236,220,0.6)';
     ctx.fillText(`스터디원 ${G.auto}명 ${watching() ? '얼음' : '타격 중'}`, W - 12, tb + 10);
   }
-  if (G.mode === 'play' && (watching() || prof.state === 'turn')) {
+  if (G.mode === 'play' && (watching() || profs.some(p => p.state === 'turn'))) {
     ctx.textAlign = 'center';
     ctx.font = '400 20px "Black Han Sans", sans-serif';
     ctx.lineWidth = 5; ctx.strokeStyle = '#1a0806';
     const msg = `${who()}이 보고 있다 · 손 떼!`;
     ctx.strokeText(msg, W / 2, H - 34);
     ctx.fillStyle = '#ff7a5c'; ctx.fillText(msg, W / 2, H - 34);
-  } else if (G.mode === 'play' && prof.state === 'warn') {
+  } else if (G.mode === 'play' && profs.some(p => p.state === 'warn')) {
     ctx.textAlign = 'center'; ctx.font = '600 13px "IBM Plex Sans KR", sans-serif';
     ctx.fillStyle = '#ffd36b'; ctx.fillText(isExam() ? '감독관이 멈춰 섰다…' : '교수님이 돌아볼 것 같다…', W / 2, H - 28);
   }
