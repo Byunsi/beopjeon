@@ -763,7 +763,6 @@ function startJump() {
   jump = {
     t: 0, n, max, exam: isExam(), line: prof.say, tilt: (Math.random() - 0.5) * 0.12,
     dur: 1.25 + 0.15 * n,
-    creases: Array.from({ length: 14 }, () => ({ x: rand(-70, 70), y: rand(-80, 80), a: Math.random() * Math.PI, len: rand(30, 70) })),
   };
   sfxScare(n / max);
 }
@@ -781,17 +780,6 @@ function drawAngryFace(a, n, exam, t) {
   ctx.save();
   ctx.beginPath(); ctx.ellipse(0, 0, 95, 112, 0, 0, Math.PI * 2); ctx.clip();
   ctx.fillStyle = `rgba(215,40,28,${0.1 + 0.5 * a})`; ctx.fillRect(-100, -120, 200, 240);
-  // crumpled skin: folds that multiply with every catch
-  const nc = Math.min(jump.creases.length, n * 4);
-  for (let i = 0; i < nc; i++) {
-    const c = jump.creases[i];
-    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a);
-    ctx.strokeStyle = `rgba(110,30,20,${0.22 + 0.2 * a})`; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(-c.len / 2, 0); ctx.quadraticCurveTo(0, 6, c.len / 2, 0); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,225,200,0.3)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-c.len / 2, 3); ctx.quadraticCurveTo(0, 9, c.len / 2, 3); ctx.stroke();
-    ctx.restore();
-  }
   // hair
   ctx.fillStyle = hairC;
   if (exam) { ctx.beginPath(); ctx.ellipse(0, -78, 100, 50, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(-100, -80, 20, 40); ctx.fillRect(80, -80, 20, 40); }
