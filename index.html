@@ -649,8 +649,10 @@ function sfxBoom() { tone(110, 25, 0.8, 0.9); noise(0.6, 'lowpass', 700, 0.8); s
 function sfxStamp() { tone(220, 60, 0.12, 0.6, 'square'); noise(0.05, 'lowpass', 600, 0.6); }
 function sfxBuy() { tone(660, 990, 0.09, 0.2, 'triangle'); }
 // Throat-clearing voices: a buzzy source shaped by vowel formants, scheduled on the audio clock.
+const WARN_VOL = 0.5; // warning cues (에헴, 흠, 콜록) sit below the hit sounds
 function voiced(t0, dur, f0a, f0b, formants, vol) {
   if (!ac || cfg.muted) return;
+  vol *= WARN_VOL;
   const o = ac.createOscillator(), g = ac.createGain();
   o.type = 'sawtooth';
   o.frequency.setValueAtTime(f0a, t0); o.frequency.linearRampToValueAtTime(f0b, t0 + dur);
@@ -666,6 +668,7 @@ function voiced(t0, dur, f0a, f0b, formants, vol) {
 }
 function breath(t0, dur, freq, vol) {
   if (!ac || cfg.muted) return;
+  vol *= WARN_VOL;
   const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   src.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
   g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -688,7 +691,7 @@ function sfxHmm(pitch) { // "흠" — a proctor's suspicious hum
   voiced(t + 0.05, 0.22, 118 * p, 104 * p, NASAL_M, 0.6);
   voiced(t + 0.25, 0.24, 104 * p, 116 * p, NASAL_M, 0.55);
 }
-function sfxCough() { noise(0.11, 'bandpass', 520, 0.55, 1.5); setTimeout(() => noise(0.13, 'bandpass', 460, 0.5, 1.5), 170); }
+function sfxCough() { noise(0.11, 'bandpass', 520, 0.55 * WARN_VOL, 1.5); setTimeout(() => noise(0.13, 'bandpass', 460, 0.5 * WARN_VOL, 1.5), 170); }
 function sfxTurn() { noise(0.18, 'lowpass', 900, 0.2); }
 function sfxScare(a) { tone(70, 35, 0.6, 0.9, 'sawtooth'); noise(0.45, 'lowpass', 900 + 900 * a, 0.9); tone(520 + 200 * a, 180, 0.35, 0.18, 'square'); }
 function sfxBuzz() { tone(240, 120, 0.45, 0.25, 'square'); tone(180, 90, 0.45, 0.2, 'sawtooth'); }
