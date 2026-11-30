@@ -708,6 +708,7 @@ function sfxHmm(pitch) { // "흠" — a proctor's suspicious hum
 function sfxCough() { noise(0.11, 'bandpass', 520, 0.55 * WARN_VOL, 1.5); setTimeout(() => noise(0.13, 'bandpass', 460, 0.5 * WARN_VOL, 1.5), 170); }
 function sfxTurn() { noise(0.18, 'lowpass', 900, 0.2); }
 function sfxScare(a) { tone(70, 35, 0.6, 0.9, 'sawtooth'); noise(0.45, 'lowpass', 900 + 900 * a, 0.9); tone(520 + 200 * a, 180, 0.35, 0.18, 'square'); }
+function sfxShriek() { tone(780, 1350, 0.35, 0.16, 'sawtooth'); tone(1350, 900, 0.45, 0.12, 'sawtooth', 0.33); noise(0.3, 'highpass', 2500, 0.2); }
 function sfxBuzz() { tone(240, 120, 0.45, 0.25, 'square'); tone(180, 90, 0.45, 0.2, 'sawtooth'); }
 function sfxStep() { tone(95, 55, 0.06, 0.16); noise(0.04, 'lowpass', 320, 0.18); }
 function sfxChalk() { noise(0.035, 'highpass', 3800, 0.045); }
@@ -933,27 +934,95 @@ function drawAngryFace(a, n, exam, t) {
     ctx.globalAlpha = 1;
   }
 }
+function drawScaredFace(exam, t) {
+  const skin = exam ? '#e8c4a0' : '#e6c2a2';
+  const hairC = exam ? '#1c1a18' : '#cfccc4';
+  const tr = Math.sin(t * 60) * 2.5; // trembling
+  ctx.translate(tr, 0);
+  ctx.fillStyle = exam ? '#2e3a4d' : '#3d4350';
+  ctx.beginPath(); ctx.moveTo(-150, 210); ctx.quadraticCurveTo(-120, 120, -40, 108); ctx.lineTo(40, 108); ctx.quadraticCurveTo(120, 120, 150, 210); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f2f2ee'; ctx.beginPath(); ctx.moveTo(-34, 106); ctx.lineTo(34, 106); ctx.lineTo(0, 160); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.ellipse(-97, 5, 16, 26, 0, 0, Math.PI * 2); ctx.ellipse(97, 5, 16, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 0, 95, 112, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(0, 0, 95, 112, 0, 0, Math.PI * 2); ctx.clip();
+  // drained of colour: pale, blue from the forehead down
+  const pale = ctx.createLinearGradient(0, -112, 0, 60);
+  pale.addColorStop(0, 'rgba(70,90,190,0.75)'); pale.addColorStop(0.55, 'rgba(150,175,230,0.35)'); pale.addColorStop(1, 'rgba(220,230,250,0.15)');
+  ctx.fillStyle = pale; ctx.fillRect(-100, -120, 200, 240);
+  ctx.strokeStyle = 'rgba(40,40,120,0.65)'; ctx.lineWidth = 3;
+  for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * 13, -100); ctx.lineTo(i * 13, -58 + Math.abs(i) * 4); ctx.stroke(); }
+  ctx.fillStyle = hairC;
+  if (exam) { ctx.beginPath(); ctx.ellipse(0, -78, 100, 50, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(-100, -80, 20, 40); ctx.fillRect(80, -80, 20, 40); }
+  else { ctx.beginPath(); ctx.ellipse(-88, -30, 18, 44, 0.2, 0, Math.PI * 2); ctx.ellipse(88, -30, 18, 44, -0.2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+  if (!exam) {
+    ctx.strokeStyle = hairC; ctx.lineWidth = 2.5;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 10, -108); ctx.lineTo(i * 12, -134 - Math.abs(i) * 3); ctx.stroke(); } // hair standing on end
+  }
+  // worried brows: inner ends raised
+  ctx.strokeStyle = exam ? '#241f1c' : '#b9b4ab'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(66 * s, -40); ctx.quadraticCurveTo(40 * s, -52, 14 * s, -64); ctx.stroke(); }
+  // wide eyes, pinprick pupils
+  for (const s of [-1, 1]) {
+    const ex = 38 * s, ey = -14;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(ex, ey, 21, 19, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,40,60,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#141414'; ctx.beginPath(); ctx.arc(ex + Math.sin(t * 40 + s) * 1.5, ey, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  if (!exam) { // glasses knocked down the nose
+    ctx.save(); ctx.translate(0, 12); ctx.rotate(-0.16);
+    ctx.strokeStyle = '#1e1e1e'; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.arc(-38, -12, 26, 0, Math.PI * 2); ctx.moveTo(64, -12); ctx.arc(38, -12, 26, 0, Math.PI * 2);
+    ctx.moveTo(-12, -14); ctx.quadraticCurveTo(0, -20, 12, -14); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = 'rgba(160,80,60,0.3)';
+  ctx.beginPath(); ctx.moveTo(-2, -6); ctx.quadraticCurveTo(-16, 26, -6, 34); ctx.quadraticCurveTo(6, 38, 14, 32); ctx.quadraticCurveTo(6, 20, 2, -6); ctx.closePath(); ctx.fill();
+  if (!exam) { ctx.fillStyle = '#9a968e'; ctx.beginPath(); ctx.ellipse(0, 46, 36, 10, 0, 0, Math.PI * 2); ctx.fill(); }
+  // trembling open mouth
+  const my = exam ? 64 : 72;
+  ctx.fillStyle = '#3a0e0a';
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const a = i / 24 * Math.PI * 2, r = 1 + Math.sin(a * 6 + t * 40) * 0.08;
+    const x = Math.cos(a) * 16 * r, y = my + Math.sin(a) * 22 * r;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f6f1e6'; ctx.fillRect(-11, my - 20, 22, 6);
+  // sweat drops sliding down
+  ctx.fillStyle = 'rgba(120,190,255,0.9)';
+  const drops = [[-88, -50, 0], [92, -30, 0.4], [70, -78, 0.75], [-70, -86, 0.2]];
+  for (const [dx, dy, ph] of drops) {
+    const p = (t * 1.2 + ph) % 1, y = dy + p * 40;
+    ctx.beginPath(); ctx.moveTo(dx, y - 12); ctx.quadraticCurveTo(dx + 8, y + 2, dx, y + 6); ctx.quadraticCurveTo(dx - 8, y + 2, dx, y - 12); ctx.fill();
+  }
+}
 function drawJump(dt) {
   if (!jump) return;
   jump.t += dt;
   if (jump.t > jump.dur) { jump = null; return; }
   const a = Math.min(1, jump.n / jump.max), t = jump.t;
   const inT = Math.min(1, t / 0.16), out = Math.max(0, (t - (jump.dur - 0.25)) / 0.25);
-  const R = Math.min(W, H) * (0.24 + 0.24 * a) * (jump.n >= jump.max ? 1.2 : 1);
+  const R = jump.mood === 'scared' ? Math.min(W, H) * 0.36 : Math.min(W, H) * (0.24 + 0.24 * a) * (jump.n >= jump.max ? 1.2 : 1);
   const sc = 0.2 + 0.8 * easeOutBack(inT);
   const jit = reduceMotion ? 0 : (2 + 8 * a) * (1 - out);
   ctx.save();
   ctx.globalAlpha = 1 - out;
-  ctx.fillStyle = `rgba(20,4,2,${0.45 + 0.3 * a})`; ctx.fillRect(0, 0, W, H);
+  const scared = jump.mood === 'scared';
+  ctx.fillStyle = scared ? 'rgba(4,8,24,0.7)' : `rgba(20,4,2,${0.45 + 0.3 * a})`; ctx.fillRect(0, 0, W, H);
   const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.2, W / 2, H / 2, Math.max(W, H) * 0.7);
-  vg.addColorStop(0, 'rgba(200,30,20,0)'); vg.addColorStop(1, `rgba(200,30,20,${0.35 + 0.3 * a})`);
+  if (scared) { vg.addColorStop(0, 'rgba(60,90,200,0)'); vg.addColorStop(1, 'rgba(60,90,200,0.5)'); }
+  else { vg.addColorStop(0, 'rgba(200,30,20,0)'); vg.addColorStop(1, `rgba(200,30,20,${0.35 + 0.3 * a})`); }
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.translate(W / 2 + (Math.random() - 0.5) * jit, H * 0.56 + (Math.random() - 0.5) * jit);
   ctx.rotate(jump.tilt + (Math.random() - 0.5) * 0.03 * a);
   const k = sc * R / 100;
   ctx.scale(k * (1 + 0.08 * a), k * (1 - 0.06 * a));
-  drawAngryFace(a, jump.n, jump.exam, t);
+  if (scared) drawScaredFace(jump.exam, t); else drawAngryFace(a, jump.n, jump.exam, t);
   ctx.restore();
   if (jump.line) {
     const fs = Math.min(W * 0.08, 34) * (1 + 0.25 * a);
@@ -983,14 +1052,18 @@ function profAt(x, y) {
 function assault(p) {
   if (G.mode !== 'play') return;
   const w = weapon(), tier = weaponTier();
-  G.assault = { weapon: TIER_NAMES[w.id][tier], armed: !(w.id === 'fist' && tier <= 2), at: Date.now() };
+  const mood = Math.random() < 0.5 ? 'angry' : 'scared';
+  G.assault = { weapon: TIER_NAMES[w.id][tier], armed: !(w.id === 'fist' && tier <= 2), at: Date.now(), mood };
   drag = null;
   prof = p; catcher = p;
-  p.angry = 99; p.state = 'look'; p.t = 0; p.dur = 99;
-  say(isExam() ? '폭행이다! 경찰 불러요!' : '아니, 지금 날 때린 건가?!', 4);
+  p.angry = mood === 'angry' ? 99 : 0; p.state = 'look'; p.t = 0; p.dur = 99;
+  say(mood === 'angry'
+    ? pick(isExam() ? ['폭행이다! 경찰 불러요!', '감히 감독관을?!'] : ['아니, 지금 날 때린 건가?!', '자네 제정신인가?!'])
+    : pick(isExam() ? ['사, 살려 주세요!', '으악! 경찰! 경찰!'] : ['으악! 살려 주게!', '왜, 왜 이러나 자네…!']), 4);
   const n = L().maxCaught;
-  jump = { t: 0, n, max: n, exam: isExam(), line: prof.say, tilt: (Math.random() - 0.5) * 0.12, dur: 2.2, tag: '즉시 퇴학 · 고소장 접수' };
-  sfxScare(1); sfxBoom();
+  jump = { t: 0, n, max: n, exam: isExam(), line: prof.say, mood, tilt: (Math.random() - 0.5) * 0.12, dur: 2.2, tag: '즉시 퇴학 · 고소장 접수' };
+  if (mood === 'angry') sfxScare(1); else sfxShriek();
+  sfxBoom();
   shake = 30; redFlash = 1.5; flash = 1;
   endGame('assault');
 }
@@ -1018,7 +1091,7 @@ function showComplaint() {
     <div class="cmp-h">고소 취지</div>
     <p>고소인은 피고소인을 ${crime.split(' (')[0]}죄로 고소하오니, 철저히 수사하여 엄중히 처벌하여 주시기 바랍니다.</p>
     <div class="cmp-h">고소 사실</div>
-    <p>피고소인은 ${date} ${time}경 ${place}에서, ${during} 틈을 타 기본6법 법전을 몰래 파손하던 중 ${tool} 고소인의 몸을 때려 폭행하였습니다.</p>
+    <p>피고소인은 ${date} ${time}경 ${place}에서, ${during} 틈을 타 기본6법 법전을 몰래 파손하던 중 ${tool} 고소인의 몸을 때려 폭행하였습니다.${a.mood === 'scared' ? ' 이로 인해 고소인은 극심한 공포심을 느꼈습니다.' : ''}</p>
     <div class="cmp-sign">${date}<br>위 고소인 ${plaintiff.split(' (')[0]} <span class="seal">인</span></div>
     <div class="cmp-to">○○경찰서장 귀하</div>
     <div class="expel" aria-hidden="true">퇴학</div>
