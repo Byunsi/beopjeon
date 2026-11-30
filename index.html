@@ -369,7 +369,9 @@ function dayStartKST(now) {
   return Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - KST;
 }
 const LB_COLS = 'select=nickname,gpa,grade,progress,caught,clear_sec,created_at';
-const LB_ORDER = 'order=gpa.desc,progress.desc,clear_sec.asc.nullslast,created_at.asc';
+// Same GPA: more time left wins (only a full clear has time left), then further progress, then whoever got there first.
+const LB_ORDER = 'order=gpa.desc,clear_sec.asc.nullslast,progress.desc,created_at.asc';
+const timeLeft = r => r.clear_sec != null ? (s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)(TOTAL - Number(r.clear_sec)) : '–';
 async function lbGet(q) {
   const r = await fetch(`${LB.url}/rest/v1/scores?${LB_COLS}&${q}&${LB_ORDER}`, { headers: lbHeaders() });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -412,19 +414,19 @@ function lbRender(box, data, meName) {
     line.appendChild(el('b', 'hof-g', `${best.grade} ${Number(best.gpa).toFixed(2)}`));
     line.appendChild(el('span', 'hof-n', String(best.nickname)));
     hof.appendChild(line);
-    hof.appendChild(el('div', 'small', `진도 ${Math.round(Number(best.progress) * 100)}% · 적발 ${Number(best.caught)}회 · ${d.getUTCFullYear()}.${d.getUTCMonth() + 1}.${d.getUTCDate()}`));
+    hof.appendChild(el('div', 'small', `진도 ${Math.round(Number(best.progress) * 100)}% · 남은 시간 ${timeLeft(best)} · 적발 ${Number(best.caught)}회 · ${d.getUTCFullYear()}.${d.getUTCMonth() + 1}.${d.getUTCDate()}`));
   } else hof.appendChild(el('div', 'small', '아직 기록이 없어요.'));
   box.appendChild(hof);
   box.appendChild(el('div', 'today-k', `오늘의 순위 · 자정 리셋까지 ${untilReset()}`));
   if (!rows.length) { box.appendChild(el('p', 'small', '오늘은 아직 기록이 없어요. 첫 번째 주인공이 되어 보세요.')); return; }
   const t = document.createElement('table'); t.className = 'lbt';
   const head = t.insertRow();
-  ['순위', '닉네임', '학점', '진도', '적발'].forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (i > 1) th.className = 'r'; head.appendChild(th); });
+  ['순위', '닉네임', '학점', '진도', '남은 시간'].forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (i > 1) th.className = 'r'; head.appendChild(th); });
   const me = (meName || '').trim().toLowerCase();
   rows.forEach((row, i) => {
     const tr = t.insertRow();
     if (me && String(row.nickname).toLowerCase() === me) tr.className = 'me';
-    const cells = [String(i + 1), String(row.nickname), `${row.grade} ${Number(row.gpa).toFixed(2)}`, `${Math.round(Number(row.progress) * 100)}%`, `${Number(row.caught)}회`];
+    const cells = [String(i + 1), String(row.nickname), `${row.grade} ${Number(row.gpa).toFixed(2)}`, `${Math.round(Number(row.progress) * 100)}%`, timeLeft(row)];
     cells.forEach((v, j) => {
       const td = tr.insertCell(); td.textContent = v;
       td.className = j === 0 ? (i < 3 ? 'top' : '') : j === 1 ? 'nm' : j === 2 ? 'gr r' : 'r';
